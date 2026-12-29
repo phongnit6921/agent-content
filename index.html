@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TOPCOM AI</title>
+<link rel="stylesheet" href="/dashboard.css"><link rel="stylesheet" href="/desk.css"></head><body>
+<button class="mobile-overlay" id="overlay" aria-label="Đóng menu"></button>
+<aside id="sidebar"><div class="brand"><div class="brand-mark" id="brand-mark"></div><div><h1>TOPCOM AI</h1><small>Không gian Marketing & SEO</small></div></div><div class="nav-caption">Điều hướng</div><nav id="nav" aria-label="Điều hướng chính"></nav><div id="quota-widget" class="quota-slot"></div><div class="sidebar-foot">TOPCOM · 2.2</div></aside>
+<main><header><div class="toolbar"><button id="menu-toggle" class="icon-button" aria-label="Mở menu" aria-expanded="false" aria-controls="sidebar"></button><span class="breadcrumb">TOPCOM AI / <b id="crumb">Tổng quan</b></span></div><div class="toolbar"><span class="pill" id="status" role="status">Đang kết nối</span><button id="theme" class="icon-button" aria-label="Đổi giao diện sáng tối"></button></div></header><div class="page-heading"><h2 id="title">Tổng quan</h2><div class="muted" id="sub">Dữ liệu TOPCOM</div></div><section id="view" aria-live="polite"></section></main>
+<script src="/ui.js"></script><script src="/fb-studio-ui.js"></script><script src="/seo-studio-ui.js"></script><script src="/desk.js"></script>
+<script>
+const pages=['Tổng quan','Leader','Viết bài Facebook','Viết bài SEO','Công việc','Kế hoạch','Kênh & Social','Báo cáo AI','Kho tri thức','Đội ngũ'];
+const pageSlugs={'Tổng quan':'tong-quan','Leader':'leader','Viết bài Facebook':'facebook-studio','Viết bài SEO':'seo-studio','Công việc':'cong-viec','Kế hoạch':'ke-hoach','Kênh & Social':'kenh-social','Báo cáo AI':'bao-cao-ai','Kho tri thức':'kho-tri-thuc','Đội ngũ':'doi-ngu'};
+const slugPages=Object.fromEntries(Object.entries(pageSlugs).map(([p,s])=>[s,p]));
+let page=pages[0], data, selected=null, contentSeq=0, session=localStorage.getItem('topcom-session')||crypto.randomUUID(), messages=[];
+localStorage.setItem('topcom-session',session);
+const el=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function routeHash(p,articleId){return articleId?'#/bai-viet/'+encodeURIComponent(articleId):'#/'+(pageSlugs[p]||'tong-quan')}
+function setHash(h,replace){if(location.hash!==h)history[replace?'replaceState':'pushState'](null,'',location.pathname+location.search+h)}
+function parseRoute(hash=location.hash){
+ if(!hash||hash==='#'||hash==='#/'||!hash.startsWith('#/'))return {page:pages[0],articleId:null,valid:false};
+ const raw=hash.slice(2).replace(/\/+$/,'');
+ if(!raw)return {page:pages[0],articleId:null,valid:false};
+ const parts=raw.split('/');
+ if(parts[0]==='bai-viet'){
+  if(parts.length===1)return {page:'Viết bài Facebook',articleId:null,valid:true,openArticles:true};
+  if(parts.length===2&&parts[1]){try{return {page:'Bài viết',articleId:decodeURIComponent(parts[1]),valid:true}}catch{return {page:pages[0],articleId:null,valid:false}}}
+  return {page:pages[0],articleId:null,valid:false};
+ }
+ return parts.length===1&&Object.hasOwn(slugPages,parts[0])?{page:slugPages[parts[0]],articleId:null,valid:true}:{page:pages[0],articleId:null,valid:false};
+}
+async function api(path,body){let r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let j=await r.json();if(!r.ok)throw Error(j.error);return j}
+function nav(){el('nav').innerHTML=pages.map((p,i)=>'<button aria-current="'+(page===p?'page':'false')+'" class="'+(page===p?'active':'')+'" data-i="'+i+'">'+icon(['overview','leader','file','book','layers','calendar','overview','chart','book','layers'][i])+p+'</button>').join('');el('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{const target=pages[+b.dataset.i];closeMenu();if(target===page&&selected===null&&location.hash===routeHash(target,null))return;go(target)});el('crumb').textContent=page}
+function table(head,body){return '<div class="table-wrap"><article><table><thead><tr>'+head.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></article></div>'}
+function contentTable(items){return table(['Bài viết','Kênh','Trạng thái','Điểm'],items.map(c=>'<tr><td><div class="content-row-cell">'+(c.thumb?'<img class="content-row-thumb" loading="lazy" src="'+esc(c.thumb)+'" alt="">':'')+'<button data-content="'+esc(c.id)+'">'+esc(c.title)+'</button></div></td><td>'+esc(c.kind==='facebook_post'||c.channel==='facebook'?'Facebook':'SEO')+'</td><td>'+esc(deskContentLabel(c))+'</td><td>'+esc(c.total??'—')+'</td></tr>'))}
+function renderBlogGrid(items,mode){return '<div class="blog-grid">'+items.map(c=>{const isFb=mode==='fb'||c.kind==='facebook_post'||c.channel==='facebook';const scoreHtml=(!isFb&&c.total!=null)?'<span class="seo-score-pill '+(Number(c.total)>=80?'good':Number(c.total)>=60?'mid':'low')+'">'+esc(c.total)+'/100</span>':'';const cover=c.thumb?'<img loading="lazy" src="'+esc(c.thumb)+'" alt="'+esc(c.title)+'">':'<div class="blog-card-ph">'+(isFb?'Facebook':'SEO')+'</div>';return '<button type="button" class="blog-card" data-content="'+esc(c.id)+'"><div class="blog-card-cover">'+cover+'<span class="blog-card-badge">'+esc(deskContentLabel(c))+'</span></div><div class="blog-card-body"><strong class="blog-card-title">'+esc(c.title)+'</strong><div class="blog-card-meta"><span>'+esc(stamp(c.updated_at))+'</span>'+scoreHtml+'</div></div></button>'}).join('')+'</div>'}
+function card(label,n){return '<div class="card"><span class="card-icon">'+icon(({ 'Bài viết':'file','Kế hoạch':'calendar','Skills':'layers','Tài liệu':'book' })[label]||'overview')+'</span><span class="muted">'+label+'</span><strong>'+esc(n)+'</strong></div>'}
+function bind(){document.querySelectorAll('[data-content]').forEach(b=>b.onclick=()=>openContent(b.dataset.content));document.querySelectorAll('table').forEach(t=>{const heads=[...t.querySelectorAll('th')].map(h=>h.textContent);t.querySelectorAll('tbody tr').forEach(r=>[...r.cells].forEach((c,i)=>c.dataset.label=heads[i]||''))})}
+async function openContent(id,opts={}){const seq=++contentSeq;deskStopPoll();selected=id;page='Bài viết';if(opts.syncUrl!==false)setHash(routeHash('Bài viết',id),opts.replace);document.body.classList.toggle('chat-open',false);window.scrollTo(0,0);nav();try{let c=await api('content/'+encodeURIComponent(id));if(seq!==contentSeq||selected!==id||page!=='Bài viết')return null;const isFb=c.item.kind==='facebook_post'||c.item.channel==='facebook';el('title').textContent=c.item.title;el('sub').textContent=isFb?'Xem & chỉnh sửa bài đăng Facebook':'Chi tiết bài viết';const galleryItems=[...(c.images||[]).map(f=>({url:'/images/'+encodeURIComponent(f.file),name:'Ảnh bài viết · '+f.file.slice(0,8)})),...(c.seoImages||[]).map(x=>({url:x.url,name:x.name}))];if(isFb){let curUpdatedAt=c.item.updated_at;const srMatch=String(c.item.body||'').match(/🏍️\s*([^\n]+)/);const pageName=srMatch?srMatch[1].trim():'TOPCOM';const brandLogoUrl=(typeof deskState==='object'&&deskState.fbState?.brand?.logoUrl)||'';const avatarHtml=brandLogoUrl?'<img src="'+esc(brandLogoUrl)+'" alt="Logo">':icon('brand');const mediaHtml=galleryItems.length?'<div class="fb-post-media">'+galleryItems.map(x=>'<button type="button" class="fb-post-img-btn" data-lb-src="'+esc(x.url)+'" data-lb-cap="'+esc(c.item.title)+'"><img src="'+esc(x.url)+'" alt="'+esc(c.item.title)+'"></button>').join('')+'</div>':'<div class="fb-post-no-img">Bài viết chưa có ảnh đính kèm.</div>';el('view').innerHTML='<div class="desk fb-post-wrap"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><div class="row"><button id="back">← Danh sách</button><button id="ask">Hỏi Leader về bài này</button><button type="button" class="primary" id="open-studio">Chỉnh sửa với Studio</button></div><span class="desk-badge stopped">'+esc(deskContentLabel(c.item))+'</span></div><article class="fb-post-card"><div class="fb-post-head"><div class="fb-post-avatar">'+avatarHtml+'</div><div class="fb-post-meta"><strong>'+esc(pageName)+'</strong><span>'+esc(stamp(c.item.updated_at||c.item.created_at))+' · Facebook</span></div></div><div class="fb-post-content"><input class="fb-post-title-edit" id="fbp-title" maxlength="240" aria-label="Tiêu đề bài viết" value="'+esc(c.item.title)+'"><textarea class="fb-post-body-edit" id="fbp-body" aria-label="Nội dung bài đăng Facebook">'+esc(c.item.body)+'</textarea></div>'+mediaHtml+'<div class="fb-post-actions"><div class="row" style="flex-wrap:wrap"><button type="button" class="primary" id="fbp-save">Lưu thay đổi</button><button type="button" id="fbp-copy">Copy bài</button></div><button type="button" class="desk-btn danger" id="fbp-delete">Xóa bài</button></div></article></div>';const bodyTa=el('fbp-body');const titleInp=el('fbp-title');const autoSize=()=>{bodyTa.style.height='auto';bodyTa.style.height=Math.max(140,bodyTa.scrollHeight+4)+'px'};autoSize();bodyTa.oninput=autoSize;el('back').onclick=()=>{selected=null;if(typeof fbStudioState==='object')fbStudioState.viewMode='articles';go('Viết bài Facebook')};el('ask').onclick=()=>{deskState.chatContentId=id;deskState.chatContentTitle=titleInp.value||c.item.title||id;deskState.chatDraft='Về bài "'+deskState.chatContentTitle+'": ';go('Leader')};el('open-studio').onclick=()=>{if(typeof window.fbOpenInStudio==='function')window.fbOpenInStudio({id,title:titleInp.value.trim()||c.item.title,body:bodyTa.value,updatedAt:curUpdatedAt,imageFile:c.images?.[0]?.file||''})};el('fbp-copy').onclick=async()=>{try{await navigator.clipboard.writeText(bodyTa.value);showToast('Đã copy nội dung bài viết.','success')}catch{showToast('Trình duyệt chặn copy.','error')}};el('fbp-save').onclick=async()=>{const btn=el('fbp-save');btn.disabled=true;try{const r=await api('content/'+encodeURIComponent(id),{action:'edit',title:titleInp.value.trim(),body:bodyTa.value,updatedAt:curUpdatedAt});curUpdatedAt=r.updatedAt||curUpdatedAt;el('title').textContent=titleInp.value.trim();data=await api('dashboard').catch(()=>data);showToast('Đã lưu thay đổi bài viết.','success')}catch(err){showToast(err.message,'error')}finally{btn.disabled=false}};el('fbp-delete').onclick=async()=>{if(!confirm('Xóa vĩnh viễn bài viết này?'))return;const btn=el('fbp-delete');btn.disabled=true;try{const r=await fetch('/api/content/'+encodeURIComponent(id),{method:'DELETE'});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Không xóa được bài viết');data=await api('dashboard').catch(()=>data);selected=null;showToast('Đã xóa bài viết.','info');if(typeof fbStudioState==='object')fbStudioState.viewMode='articles';go('Viết bài Facebook')}catch(err){showToast(err.message,'error');btn.disabled=false}};el('view').querySelectorAll('[data-lb-src]').forEach(b=>b.onclick=()=>deskOpenLightbox(b.dataset.lbSrc,b.dataset.lbCap));return {seq,isFb:true}}const seoMeta=c.seoMeta||{};const featImg=galleryItems[0]||null;const featAlt=seoMeta.imageAlt||c.item.title;const liveScore=typeof window.seoScoreClient==='function'?window.seoScoreClient({title:c.item.title,metaTitle:seoMeta.metaTitle||c.item.title,metaDescription:seoMeta.metaDescription||'',slug:seoMeta.slug||'',body:c.item.body,keyword:seoMeta.keyword||'',wordCount:seoMeta.wordCount||1200,hasImage:Boolean(featImg),imageAlt:featAlt}):seoMeta.score;const scoreTone=liveScore?(Number(liveScore.total)>=80?'good':Number(liveScore.total)>=60?'mid':'low'):'mid';const scorePill=liveScore?'<span class="seo-score-pill '+scoreTone+'">'+esc(liveScore.total)+'/100 · '+esc(liveScore.verdict||'')+'</span>':'';const scoreChecks=liveScore?.checks?.length?liveScore.checks.map(ch=>'<div class="seo-check-row '+(ch.ok?'ok':'warn')+'"><span>'+(ch.ok?'✓':'!')+' <strong>'+esc(ch.label)+'</strong></span><span class="desk-meta">'+esc(ch.note)+' · <strong>'+esc(ch.pts)+'/'+esc(ch.max)+'</strong></span></div>').join(''):'';const brandWeb=String((typeof deskState==='object'&&deskState.fbState?.brand?.website)||'https://topcompiaggio.com').replace(/\/$/,'');const featHtml=featImg?'<figure class="seo-reader-thumb"><button type="button" class="fb-post-img-btn" data-lb-src="'+esc(featImg.url)+'" data-lb-cap="'+esc(featAlt)+'"><img src="'+esc(featImg.url)+'" alt="'+esc(featAlt)+'"></button><figcaption class="seo-alt-caption"><strong>Alt:</strong> '+esc(featAlt)+'</figcaption></figure>':'';const serpHtml='<details class="seo-score-box" style="margin-top:16px"><summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none"><strong>Google SERP &amp; Checklist điểm SEO</strong>'+scorePill+'</summary><div style="display:grid;gap:10px;margin-top:10px">'+(seoMeta.metaTitle||seoMeta.metaDescription||seoMeta.slug?'<div class="desk-panel" style="padding:10px 12px;display:grid;gap:2px"><div class="desk-meta" style="color:#1a7f37">'+esc(brandWeb)+'/'+esc(seoMeta.slug||'')+'</div><div style="color:#1a0dab;font-size:16px;font-weight:600">'+esc(seoMeta.metaTitle||c.item.title)+'</div><div class="desk-meta">'+esc(seoMeta.metaDescription||'')+'</div></div>':'')+'<div class="seo-check-list">'+scoreChecks+'</div></div></details>';el('view').innerHTML='<div class="desk seo-reader"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><div class="row" style="flex-wrap:wrap"><button id="back">← Kho bài viết SEO</button><button type="button" class="primary" id="seo-open-studio">Chỉnh sửa với Studio</button><button id="ask">Hỏi Leader</button><button id="seo-copy-body">Copy Markdown</button></div><button type="button" class="desk-btn danger" id="seo-delete">Xóa bài</button></div><article class="seo-reader-article"><div class="seo-reader-eyebrow">Website · SEO</div><h1 class="seo-reader-title">'+esc(c.item.title)+'</h1><div class="seo-reader-meta"><span>'+esc(stamp(c.item.updated_at||c.item.created_at))+'</span><span>·</span><span>'+esc(deskContentLabel(c.mock?{mock:true}:c.item))+'</span>'+(liveScore?.metrics?.words?'<span>·</span><span>'+esc(liveScore.metrics.words)+' từ</span>':'')+scorePill+'</div>'+featHtml+'<div class="seo-reader-body" id="art-body">'+deskRenderMarkdown(c.item.body)+'</div><pre id="art-raw" hidden>'+esc(c.item.body)+'</pre>'+serpHtml+'<div class="row" style="margin-top:12px"><button id="toggle-raw" class="desk-btn sm">Xem Markdown thô</button></div></article></div>';el('back').onclick=()=>{selected=null;if(typeof seoStudioState==='object')seoStudioState.viewMode='articles';go('Viết bài SEO')};el('seo-open-studio').onclick=()=>{if(typeof window.seoOpenInStudio==='function')window.seoOpenInStudio({id,title:c.item.title,body:c.item.body,updatedAt:c.item.updated_at,imageFile:c.images?.[0]?.file||'',thumbUrl:featImg?.url||'',seoMeta})};el('ask').onclick=()=>{deskState.chatContentId=id;deskState.chatContentTitle=c.item.title||id;deskState.chatDraft='Về bài "'+c.item.title+'": ';go('Leader')};el('seo-copy-body').onclick=async()=>{try{await navigator.clipboard.writeText(c.item.body);showToast('Đã copy Markdown bài SEO.','success')}catch{showToast('Trình duyệt chặn copy.','error')}};el('seo-delete').onclick=async()=>{if(!confirm('Xóa vĩnh viễn bài viết SEO này?'))return;const btn=el('seo-delete');btn.disabled=true;try{const r=await fetch('/api/content/'+encodeURIComponent(id),{method:'DELETE'});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Không xóa được bài viết');data=await api('dashboard').catch(()=>data);selected=null;showToast('Đã xóa bài viết SEO.','info');if(typeof seoStudioState==='object')seoStudioState.viewMode='articles';go('Viết bài SEO')}catch(err){showToast(err.message,'error');btn.disabled=false}};el('toggle-raw').onclick=e=>{const raw=el('art-raw'),rendered=el('art-body');const showRaw=raw.hidden;raw.hidden=!showRaw;rendered.hidden=showRaw;e.target.textContent=showRaw?'Xem định dạng web':'Xem Markdown thô'};el('view').querySelectorAll('[data-lb-src]').forEach(b=>b.onclick=()=>deskOpenLightbox(b.dataset.lbSrc,b.dataset.lbCap));return {seq,isFb:false,isSeo:true}}catch(e){if(seq!==contentSeq||selected!==id||page!=='Bài viết')return null;el('view').textContent=e.message;return null}}
+function go(p,opts={}){contentSeq++;selected=null;if(opts.syncUrl!==false)setHash(routeHash(p,null),opts.replace);document.body.classList.toggle('chat-open',p==='Leader');window.scrollTo(0,0);page=p;nav();el('title').textContent=p;el('sub').textContent='Dữ liệu TOPCOM';if(!data)return;let v=el('view');
+deskStopPoll();if(DESK_PAGES.has(p))return desk(p,v);
+if(p==='Bài viết'){
+ v.innerHTML='<article><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>Kho bài viết &amp; bản nháp</h3><button type="button" class="primary" id="open-fb-studio">Mở Studio viết bài Facebook</button></div><form id="create" class="row" style="margin-top:8px"><input required maxlength="240" aria-label="Chủ đề mới" placeholder="Chủ đề bài mới"><button>Tạo bản nháp trống</button></form><p class="muted">Dùng <strong>Viết bài Facebook</strong> để soạn nhanh 2 cột (chọn showroom, xe từ WordPress, tạo 3 góc bài + ảnh Poster/Codex). Mục này lưu toàn bộ bản nháp/đã duyệt để mở sửa, nghiên cứu, tạo ảnh và chấm điểm từng bước.</p></article>'+contentTable(data.content);
+ el('open-fb-studio').onclick=()=>go('Viết bài Facebook');
+ el('create').onsubmit=async e=>{e.preventDefault();const f=e.target;f.querySelector('button').disabled=true;try{const r=await api('draft',{title:f.querySelector('input').value});data=await api('dashboard');await openContent(r.id)}catch(err){alert(err.message)}finally{f.querySelector('button').disabled=false}};
+}
+if(p==='Báo cáo AI')usageView(v);
+bind()}
+const stamp=x=>x?new Date(x).toLocaleString('vi-VN'):'Chưa ghi nhận';
+async function usageView(v){
+ v.innerHTML='<article>Đang tải báo cáo…</article>';
+ try{data=await api('dashboard')}catch(e){v.textContent=e.message;return}
+ if(page!=='Báo cáo AI')return;
+ const test=u=>/^(probe-|verify-leader|smoke-test)/.test(u.session);
+ const rows=data.leaderUsage.map(u=>({...u,agent_key:u.session.startsWith('crew-')?'Nhóm · '+u.session.slice(42):u.session.startsWith('manual-')?u.session.split('-')[1]:'Leader',tokens_in:u.input,tokens_out:u.output}));
+ v.innerHTML='<div class="row" id="filters"></div><p class="muted">500 lượt gần nhất mỗi nguồn · Dấu — là thiếu dữ liệu.</p><div id="aiTotals" class="desk-metrics"></div><div id="log"></div>';
+ for(const [name,list] of [['Leader',rows.filter(u=>!test(u)&&u.agent_key==='Leader')],['Sản xuất',rows.filter(u=>u.agent_key!=='Leader')],['Kiểm thử',rows.filter(test)],['Lịch sử cũ',data.usage]]){
+ const b=document.createElement('button');b.textContent=name+' ('+list.length+')';el('filters').append(b);
+ b.onclick=()=>{for(const x of el('filters').children)x.classList.toggle('primary',x===b);
+ const metric=(key,label,tone)=>{
+ const known=list.filter(r=>r[key]!=null && Number.isFinite(Number(r[key])));
+ return deskMetricCard(label,known.length?deskFmtNum(known.reduce((sum,r)=>sum+Number(r[key]),0)):'—',known.length===list.length?'':known.length+'/'+list.length+' lượt có số liệu',tone,!known.length)};
+ el('aiTotals').innerHTML=list.length?deskMetricCard('Lượt gọi',deskFmtNum(list.length),name,'blue',false)+metric('tokens_in','Token đầu vào','teal')+metric('tokens_out','Token đầu ra','violet'):'';
+ el('log').innerHTML=list.length?table(['Thời điểm','Agent','Model','Vào','Ra'],list.map(u=>'<tr>'+[stamp(u.at),u.agent_key,u.model==='hermes-agent'?'Hermes (bí danh)':u.model??'—',u.tokens_in??'—',u.tokens_out??'—'].map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>')):'<article>Chưa có lượt gọi trong nhóm này.</article>';bind()}
+ }el('filters').firstChild.click()
+}
+const showContent = openContent;
+openContent = async function(id,opts) {
+  const opened = await showContent(id,opts);
+  if (!opened || opened.isFb || opened.isSeo || opened.seq !== contentSeq || selected !== id || page !== 'Bài viết') return;
+  const seq = opened.seq;
+  let c; try { c = await api('content/'+encodeURIComponent(id)); } catch { return; }
+  if(seq!==contentSeq||selected!==id||page!=='Bài viết')return;
+  const article=el('view').querySelector('article'); if (!article) return;
+  const controls=document.createElement('div'); controls.className='row';
+  const edit=document.createElement('button'); edit.textContent='Sửa trên bản sao';
+  const approve=document.createElement('button'); approve.textContent='Duyệt trên bản sao';
+  controls.append(edit,approve); article.prepend(controls);
+  const note=document.createElement('p'); note.className='muted'; note.textContent='Thay đổi lưu trong dự án mới. Chưa kết nối xuất bản.';
+  controls.after(note);
+  approve.disabled=c.item.status!=='awaiting_approval';
+  const box=document.createElement('article');
+  const engineLabel = data.engine === 'codex' ? 'Codex' : 'Hermes';
+  box.innerHTML='<h3>Sản xuất thủ công</h3><label>Yêu cầu bổ sung<textarea rows="2" maxlength="1200" placeholder="Từ khóa, góc tiếp cận hoặc yêu cầu ảnh"></textarea></label><div class="row"></div><p role="status" class="muted">Văn bản dùng '+engineLabel+'. Tạo ảnh dùng Codex. Nghiên cứu dựa trên nội dung có sẵn. Đăng thử chỉ lưu tại máy.</p><div class="preview desk-gallery"></div>';
+  article.before(box);
+  const actions=box.querySelector('.row'),status=box.querySelector('p'),preview=box.querySelector('.preview');
+  function picture(file){const btn=document.createElement('button');btn.type='button';btn.className='desk-thumb';const url='/images/'+encodeURIComponent(file);btn.innerHTML='<img src="'+url+'" alt="Ảnh minh họa '+esc(c.item.title)+'"><span>Ảnh tạo tay</span>';btn.onclick=()=>deskOpenLightbox(url,c.item.title);preview.append(btn)}
+  for(const f of c.images||[])picture(f.file);
+  for(const [action,label] of Object.entries({research:'AI · Nghiên cứu',write:'AI · Viết nháp',image:'Ảnh · dùng Codex',score:'AI · Chấm điểm',publish:'Đăng thử'})){
+   const btn=document.createElement('button');btn.textContent=label;actions.append(btn);
+   if(action==='publish'&&c.item.status!=='approved'||action==='score'&&c.item.status==='blocked'){btn.disabled=true;continue}
+   btn.onclick=async()=>{
+    if(!confirm(action==='publish'?'Đăng phiên bản đã duyệt lên website giả lập?':label+' sẽ dùng hạn mức AI. Tiếp tục?'))return;
+    const buttons=[...box.querySelectorAll('button'),edit,approve].filter(x=>!x.disabled);
+    buttons.forEach(x=>x.disabled=true);status.textContent='Đang xử lý…';
+    try{
+     const r=await api('content/'+encodeURIComponent(id),{action,updatedAt:c.item.updated_at,topic:box.querySelector('textarea').value});
+     status.textContent='Đã hoàn tất · '+label;
+     if(r.text){
+      const pre=document.createElement('pre');pre.textContent=r.text;pre.style.gridColumn='1/-1';preview.prepend(pre);
+      const use=document.createElement('button');use.textContent=action==='write'?'Đưa vào trình sửa':'Dùng cho bước viết';use.style.gridColumn='1/-1';use.style.justifySelf='start';pre.before(use);
+      use.onclick=()=>{if(action==='write'){if(!edit.disabled)edit.click();article.querySelector('textarea').value=r.text;article.querySelector('textarea').focus()}else box.querySelector('textarea').value=r.text.slice(0,1200)};
+     }else if(r.file)picture(r.file);
+     else{data=await api('dashboard');if(seq===contentSeq&&page==='Bài viết'&&selected===id)await openContent(id,{syncUrl:false})}
+    }catch(err){status.textContent=err.message}finally{buttons.forEach(x=>x.disabled=false)}
+   }
+  }
+  if(c.item.status==='blocked')note.textContent='Bài đang bị chặn. Sửa nội dung trước khi chấm lại.';
+  if(c.mock)note.textContent='Đã đăng thử trên website giả lập tại máy.';
+  edit.onclick=()=>{
+    const form=document.createElement('form');
+    const title=document.createElement('input'); title.value=c.item.title; title.style.width='100%';
+    const body=document.createElement('textarea'); body.value=c.item.body; body.rows=18;
+    const save=document.createElement('button'); save.textContent='Lưu thay đổi'; save.className='primary';
+    form.append(title,body,save); article.append(form); edit.disabled=true;
+    form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{
+      await api('content/'+encodeURIComponent(id),{action:'edit',title:title.value,body:body.value,updatedAt:c.item.updated_at});
+      data=await api('dashboard');if(seq===contentSeq&&page==='Bài viết'&&selected===id)await openContent(id,{syncUrl:false});
+    }catch(err){note.textContent=err.message;save.disabled=false}};
+  };
+  approve.onclick=async()=>{if(!confirm('Duyệt bài trên bản sao?'))return;try{
+    await api('content/'+encodeURIComponent(id),{action:'approve',updatedAt:c.item.updated_at});
+    data=await api('dashboard');if(seq===contentSeq&&page==='Bài viết'&&selected===id)await openContent(id,{syncUrl:false});
+  }catch(err){note.textContent=err.message}};
+};
+window.addEventListener('hashchange',()=>{
+  const route=parseRoute(location.hash);
+  if(!route.valid){
+    setHash(routeHash(pages[0],null),true);
+    if(page===pages[0]&&selected===null)return;
+    if(!data){page=pages[0];selected=null;nav();return}
+    go(pages[0],{syncUrl:false});
+    return;
+  }
+  if(route.openArticles&&typeof fbStudioState==='object'){fbStudioState.viewMode='articles'}
+  if(route.articleId){
+    if(page==='Bài viết'&&selected===route.articleId)return;
+    if(!data){page='Bài viết';selected=route.articleId;nav();return}
+    openContent(route.articleId,{syncUrl:false});
+  } else {
+    if(page===route.page&&selected===null)return;
+    if(!data){page=route.page;selected=null;nav();return}
+    go(route.page,{syncUrl:false});
+  }
+});
+async function init(){
+  const qp=new URLSearchParams(location.search);
+  const route=parseRoute(location.hash);
+  if(qp.get('oauth')||(qp.get('tab')==='social'&&!route.valid)){page='Kênh & Social';selected=null}
+  else{page=route.page;selected=route.articleId}
+  setHash(routeHash(page,selected),true);
+  nav();
+  try{data=await api('dashboard');el('status').textContent=data.engine==='codex'?'Codex':'Hermes';if(selected)await openContent(selected,{syncUrl:false});else go(page,{syncUrl:false})}catch(e){el('status').textContent='Lỗi dữ liệu';el('view').textContent=e.message}
+}init();
+</script></body></html>
+
+

@@ -1,0 +1,4 @@
+data/
+.env
+*.log
+hermes-installer.ps1

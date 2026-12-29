@@ -1,0 +1,13 @@
+{
+  "name": "topcom-ai-leader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test test.mjs phase20.test.mjs production.test.mjs phase21.test.mjs crew.test.mjs phase22-sync.test.mjs navigation.test.mjs phase23.test.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
