@@ -1,38 +1,6 @@
 # Multi-Project SEO Agent Platform
 
-## Hướng dẫn clone & build nhanh từ Git (máy mới)
-
-```powershell
-# 1. Clone đúng nhánh code sạch (không kèm dữ liệu dự án)
-git clone -b schooldoagent https://github.com/phongnit6921/agent-content.git SchoolDoSEOAgent
-cd SchoolDoSEOAgent
-
-# 2. Tạo file cấu hình môi trường
-Copy-Item .env.example .env
-
-# 3. Cài đặt Backend (Python 3.12 + uv)
-cd backend
-uv venv --python 3.12 .venv
-uv pip install --python .\.venv\Scripts\python.exe -e ".[dev]"
-
-# 4. Cài đặt & build Frontend (Node.js)
-cd ..\frontend
-npm install
-npm run build
-
-# 5. Khởi chạy 1-chạm (tự chạy Backend + phục vụ Web Dashboard tại http://127.0.0.1:8000)
-cd ..
-.\Start_SEO_Agent.bat
-```
-
-> **Lưu ý cấu hình AI trong `.env`:**
-> - **Dùng tài khoản CLI (không cần API key trả phí)**:
->   - `GEMINI_AUTH_MODE=antigravity` (cần cài và đăng nhập `agy login`) — hỗ trợ viết bài, brief và tạo ảnh `antigravity-nano-banana`.
->   - `CODEX_AUTH_MODE=chatgpt` (cần cài `npm install -g @openai/codex` và `codex login`) — hỗ trợ các tác vụ text Codex (`stage11_media_planner`, ...).
-> - **Dùng API key**: điền `GEMINI_API_KEY` và/hoặc `CODEX_API_KEY` (bắt buộc nếu muốn tạo ảnh qua OpenAI `gpt-image-*`).
-> - Trên PowerShell bị chặn `npm.ps1`, dùng `npm.cmd` thay cho `npm`.
-
----
+Hướng dẫn clone, cài đặt và build lại từ Git: xem [BUILD.md](BUILD.md).
 
 Luồng viết duy nhất: **một lượt viết + QA code + người duyệt**. Xem [chi tiết và giới hạn](doc/fast_writing_flow.md).
 
