@@ -1637,7 +1637,7 @@ function deskTeam(v){
       '</section>' +
       editorHtml +
       (t?.lastError ? '<div class="desk-note" style="color:var(--desk-err-ink)">Lỗi gần nhất (' + esc(stamp(t.lastError.at)) + '): ' + esc(t.lastError.message) + '</div>' : '') +
-      '<div class="desk-note">Nguyên tắc vận hành: ' + esc(isHermes ? 'Toàn bộ hội thoại Leader, giao việc nhóm và công cụ văn bản chạy qua Hermes (cổng 8643). Riêng tạo ảnh dùng Codex.' : 'Toàn bộ hội thoại Leader, viết bài Facebook, giao việc nhóm và tạo ảnh đều chạy qua Codex CLI (Antigravity để riêng cho phát triển code).') + ' Leader tự động điều phối team khi bạn giao việc cần thực thi.</div>' +
+      '<div class="desk-note">Nguyên tắc vận hành: Toàn bộ hội thoại Leader, viết bài Facebook/SEO, giao việc nhóm và tạo ảnh đều chạy qua Codex CLI. Leader tự động điều phối team khi bạn giao việc cần thực thi.</div>' +
     '</div>';
 
   deskBindCommon(v, v);

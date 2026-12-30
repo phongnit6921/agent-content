@@ -24,7 +24,7 @@ const SEO_DESIGN_SKILL_NAME = 'topcom-seo-design-style';
 const SEO_DESIGN_SKILL_REL = `data/skills/${SEO_DESIGN_SKILL_NAME}/SKILL.md`;
 const MAX_URLS = 10;
 const MAX_FILES = 20;
-const MAX_DESIGN_SAMPLES = 12;
+const MAX_DESIGN_SAMPLES = 20;
 const MAX_IMG_BYTES = 5 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15000;
 
@@ -455,17 +455,26 @@ CREATE TABLE IF NOT EXISTS seo_wp_taxonomies(
   }
 
   function uploadDesignSample({ name = '', dataUrl = '' } = {}) {
-    const count = local.prepare('SELECT count(*) n FROM seo_design_samples').get().n;
-    if (count >= MAX_DESIGN_SAMPLES) throw Error(`Tối đa ${MAX_DESIGN_SAMPLES} ảnh mẫu SEO. Hãy xóa bớt ảnh cũ trước.`);
     const dm = String(dataUrl || '').match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
     if (!dm) throw Error('Chỉ chấp nhận ảnh PNG, JPG hoặc WebP');
     const buf = Buffer.from(dm[2].replace(/\s+/g, ''), 'base64');
     if (!buf.length || buf.length > MAX_IMG_BYTES) throw Error('Kích thước ảnh vượt quá giới hạn 5 MB');
+    const folder = join(dir, 'data/seo-design-samples');
+    mkdirSync(folder, { recursive: true });
+    const hash = createHash('sha256').update(buf).digest('hex');
+    const existingRows = local.prepare('SELECT id, label, file FROM seo_design_samples').all();
+    for (const row of existingRows) {
+      const p = join(folder, row.file);
+      if (!existsSync(p)) continue;
+      const existingHash = createHash('sha256').update(readFileSync(p)).digest('hex');
+      if (existingHash === hash) {
+        return { duplicate: true, skipped: true, id: row.id, label: row.label, file: row.file, url: '/seo-design-samples/' + encodeURIComponent(row.file) };
+      }
+    }
+    if (existingRows.length >= MAX_DESIGN_SAMPLES) throw Error(`Tối đa ${MAX_DESIGN_SAMPLES} ảnh mẫu SEO. Hãy xóa bớt ảnh cũ trước.`);
     const mime = dm[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : dm[1].toLowerCase();
     const ext = mime.includes('png') ? '.png' : mime.includes('webp') ? '.webp' : '.jpg';
     const file = randomUUID() + ext;
-    const folder = join(dir, 'data/seo-design-samples');
-    mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, file), buf);
     const id = 'sds-' + randomUUID().slice(0, 12);
     const label = String(name || 'Ảnh thumbnail SEO mẫu').trim().slice(0, 120);
@@ -485,8 +494,8 @@ CREATE TABLE IF NOT EXISTS seo_wp_taxonomies(
   }
 
   async function extractDesignStyle() {
-    const rows = local.prepare('SELECT label, file FROM seo_design_samples ORDER BY created_at DESC LIMIT 6').all();
-    if (!rows.length) throw Error('Chưa có ảnh mẫu SEO nào. Hãy tải lên 2–6 ảnh thumbnail/minh họa bài viết website trước.');
+    const rows = local.prepare('SELECT label, file FROM seo_design_samples ORDER BY created_at DESC LIMIT 20').all();
+    if (!rows.length) throw Error('Chưa có ảnh mẫu SEO nào. Hãy tải lên 2–20 ảnh thumbnail/minh họa bài viết website trước.');
     const folder = join(dir, 'data/seo-design-samples');
     const imagePaths = rows.map(r => join(folder, r.file)).filter(p => existsSync(p));
     if (!imagePaths.length) throw Error('Không tìm thấy file ảnh mẫu SEO trên đĩa.');

@@ -1,0 +1,43 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model & Access Architecture
+// ===============================================================
+//
+// Project: topcom-ai-leader-6921
+// Database: (default) (Standard edition, FIRESTORE_NATIVE)
+//
+// Access Model:
+//   - This application is a local/self-hosted Node.js backend (server.mjs).
+//   - All Firestore reads and writes are performed server-side using
+//     Service Account credentials, which bypass Firestore Security Rules.
+//   - There is NO direct browser or client Firebase SDK access.
+//
+// Server-managed collections (all client access denied):
+//   - content_item
+//   - review_score
+//   - dna_profile
+//   - knowledge_doc
+//   - goal
+//   - model_usage
+//   - content_approval
+//   - mock_website_publish
+//   - manual_image
+//   - leader_edit_audit
+//
+// If direct client SDK access is ever introduced in the future, replace
+// the deny-all rule below with explicit authentication, authorization,
+// schema, and size validation rules using Validator Functions on both
+// create and update operations.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Explicitly deny all direct client reads and writes across all
+    // collections and subcollections (default deny, zero client surface).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,8 +1,9 @@
 import {crew,cli,model as cliModel,codexHome} from './crew.mjs';
 import {runCodexCli,codexCommand} from './codex-image.mjs';
-import {fetchAntigravityQuota,fetchCodexQuota} from './quota.mjs';
+import {fetchCodexQuota} from './quota.mjs';
 import {createFacebookStudio} from './facebook-studio.mjs';
 import {createSeoStudio} from './seo-studio.mjs';
+import {ensureLocalSnapshot, createFirestoreSync} from './firestore-sync.mjs';
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync, mkdirSync, existsSync, writeFileSync } from 'node:fs';
@@ -12,6 +13,14 @@ import { randomUUID } from 'node:crypto';
 const dir = dirname(fileURLToPath(import.meta.url));
 const old = process.env.TOPCOM_SOURCE || '';
 const snapshot = join(dir,'data','snapshot');
+const firestoreSync = createFirestoreSync();
+if (!process.env.TOPCOM_DB) {
+  ensureLocalSnapshot({
+    snapshotDir: snapshot,
+    sourcePath: join(snapshot,'topcom.db'),
+    projectId: firestoreSync.projectId || '',
+  });
+}
 const hasSnapshot = existsSync(join(snapshot,'manifest.json'));
 const sourcePath = process.env.TOPCOM_DB || (hasSnapshot ? join(snapshot,'topcom.db') : join(dir,'data','topcom.db'));
 const assetsRoot = hasSnapshot ? snapshot : join(dir,'data');
@@ -954,7 +963,7 @@ function syncMeta() {
   if (!existsSync(p)) return null;
   try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; }
 }
-const useCodex = !(process.env.TOPCOM_TEXT_ENGINE === 'hermes' && process.env.HERMES_KEY);
+const useCodex = true;
 function readCodexConfigModel() {
   try {
     const raw = readFileSync(join(codexHome(), 'config.toml'), 'utf8');
@@ -1461,7 +1470,18 @@ const server = http.createServer(async (req,res) => {
     const url = new URL(req.url,'http://localhost');
     const port = req.socket?.localPort;
     const allowedOrigins = port ? [`http://localhost:${port}`, `http://127.0.0.1:${port}`] : [];
-    if (req.headers.origin && !allowedOrigins.includes(req.headers.origin)) return send(403,{error:'Origin không hợp lệ'});
+    const allowLan = process.env.HOST === '0.0.0.0';
+    const allowTunnel = process.env.ALLOW_TRYCLOUDFLARE === '1';
+    const isLanOrigin = (o) => {
+      if (!o) return false;
+      try {
+        const u = new URL(o);
+        if (allowTunnel && u.protocol === 'https:' && /^([a-z0-9-]+\.)+(trycloudflare\.com|lhr\.life)$/i.test(u.hostname)) return true;
+        if (!allowLan || !port) return false;
+        return u.protocol === 'http:' && String(u.port || '80') === String(port) && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname);
+      } catch { return false; }
+    };
+    if (req.headers.origin && !allowedOrigins.includes(req.headers.origin) && !isLanOrigin(req.headers.origin)) return send(403,{error:'Origin không hợp lệ'});
     if (req.method === 'GET' && url.pathname === '/api/jobs') return send(200, jobs.list());
     if (req.method === 'GET' && url.pathname === '/api/threads') return send(200, local.prepare("SELECT session,substr((SELECT text FROM messages b WHERE b.session=a.session AND role='user' ORDER BY rowid LIMIT 1),1,80) title,max(at) at FROM messages a WHERE session NOT LIKE 'probe-%' AND session NOT LIKE 'verify-leader%' AND session!='smoke-test' GROUP BY session ORDER BY at DESC").all());
     const control = url.pathname.match(/^\/api\/jobs\/([a-f0-9-]+)\/(stop|retry)$/);
@@ -1517,26 +1537,17 @@ const server = http.createServer(async (req,res) => {
     if (req.method === 'GET' && url.pathname === '/api/team') return send(200, await team());
     if (req.method === 'GET' && url.pathname === '/api/quota') {
       const force = url.searchParams.get('refresh') === '1';
-      const [agyQ, codexQ] = await Promise.all([
-        fetchAntigravityQuota(force),
-        fetchCodexQuota({ home: codexHome(), force }),
-      ]);
+      const codexQ = await fetchCodexQuota({ home: codexHome(), force });
       const conns = listLocalConnectionsSafe();
       const liveCount = Object.values(conns).filter(v => v && typeof v === 'object' && v.status === 'active').length;
       const activeCodexModel = (process.env.CODEX_MODEL && process.env.CODEX_MODEL !== 'default')
         ? process.env.CODEX_MODEL
         : (readCodexConfigModel() || 'default');
       return send(200, {
-        engine: useCodex ? 'codex' : 'hermes',
+        engine: 'codex',
         liveConnections: liveCount,
-        antigravity: {
-          active: false,
-          enabled: agyQ.available,
-          activeModelLabel: 'Gemini (Mặc định)',
-          quota: agyQ,
-        },
         codex: {
-          active: useCodex,
+          active: true,
           enabled: codexQ.available,
           activeModelLabel: activeCodexModel,
           quota: codexQ,
@@ -1854,7 +1865,7 @@ const server = http.createServer(async (req,res) => {
         return send(e.status || 400, { error: e.message });
       }
     }
-    if (req.method === 'GET' && ['/dashboard.css','/ui.js','/desk.js','/desk.css','/fb-studio-ui.js','/seo-studio-ui.js'].includes(url.pathname)) {
+    if (req.method === 'GET' && ['/dashboard.css','/ui.js','/desk.js','/desk.css','/fb-studio-ui.js','/seo-studio-ui.js','/tour.js'].includes(url.pathname)) {
       res.writeHead(200, {'Content-Type':url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-cache'});
       return res.end(readFileSync(join(dir,url.pathname.slice(1))));
     }
@@ -1928,6 +1939,9 @@ const server = http.createServer(async (req,res) => {
       if (running.has(id)) throw Error('Bài đang xử lý');
       return send(200, body.action === 'edit' ? updateContent(id, body) : await manual(id, body));
     }
+    if (req.method === 'GET' && url.pathname === '/api/firestore/status') return send(200, firestoreSync.status());
+    if (req.method === 'POST' && url.pathname === '/api/firestore/pull') return send(200, await firestoreSync.pullAll(sourcePath));
+    if (req.method === 'POST' && url.pathname === '/api/firestore/push') return send(200, await firestoreSync.pushAll(sourcePath));
     if (req.method === 'GET' && url.pathname === '/api/history') return send(200, local.prepare('SELECT role,text,details,at FROM messages WHERE session=? ORDER BY rowid').all(url.searchParams.get('session') || ''));
     if (req.method === 'POST' && url.pathname === '/api/chat') {
       req.setEncoding('utf8'); let raw = ''; for await (const chunk of req) { raw += chunk; if (raw.length > 20000) throw Error('Yêu cầu quá dài'); }
@@ -1948,5 +1962,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
     throw e;
   });
-  server.listen(listenPort, '127.0.0.1', () => console.log('TOPCOM AI http://127.0.0.1:' + listenPort));
+  const listenHost = process.env.HOST || '127.0.0.1';
+  server.listen(listenPort, listenHost, () => {
+    console.log('TOPCOM AI http://127.0.0.1:' + listenPort + (listenHost === '0.0.0.0' ? ' (LAN enabled on port ' + listenPort + ')' : ''));
+    if (firestoreSync.enabled) {
+      firestoreSync.pullAll(sourcePath).then(r => {
+        if (r.error) console.error('[Firestore] Sync error:', r.error);
+        else console.log(`[Firestore] Synced ${r.pulled} docs from ${firestoreSync.projectId}`);
+      });
+    } else {
+      console.log(`[Firestore] Local cache mode (${firestoreSync.projectId || 'no project'}). Set GOOGLE_APPLICATION_CREDENTIALS in .env to enable cloud sync.`);
+    }
+  });
 }

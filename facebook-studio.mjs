@@ -30,7 +30,7 @@ const DESIGN_SKILL_NAME = 'topcom-design-style';
 const DESIGN_SKILL_REL = `data/skills/${DESIGN_SKILL_NAME}/SKILL.md`;
 const MAX_IMPORT_URLS = 10;
 const MAX_IMPORT_FILES = 20;
-const MAX_DESIGN_SAMPLES = 12;
+const MAX_DESIGN_SAMPLES = 20;
 const RATIO_SPEC_MAP = {
   '4:5': { label: 'PORTRAIT vertical 4:5 aspect ratio (height > width, e.g. 1080x1350)', orient: 'DỌC 4:5 (width < height, 1080×1350)' },
   '1:1': { label: 'SQUARE 1:1 aspect ratio (width = height, e.g. 1080x1080)', orient: 'VUÔNG 1:1 (width = height, 1080×1080)' },
@@ -1521,17 +1521,26 @@ CREATE TABLE IF NOT EXISTS fb_design_style(
   }
 
   function uploadDesignSample({ name = '', dataUrl = '' } = {}) {
-    const count = local.prepare('SELECT count(*) n FROM fb_design_samples').get().n;
-    if (count >= MAX_DESIGN_SAMPLES) throw Error(`Tối đa ${MAX_DESIGN_SAMPLES} ảnh mẫu thiết kế. Hãy xóa bớt ảnh cũ trước.`);
     const dm = String(dataUrl || '').match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
     if (!dm) throw Error('Chỉ chấp nhận ảnh PNG, JPG hoặc WebP');
     const buf = Buffer.from(dm[2].replace(/\s+/g, ''), 'base64');
     if (!buf.length || buf.length > MAX_PROXY_BYTES) throw Error('Kích thước ảnh vượt quá giới hạn 5 MB');
+    const folder = join(dir, 'data/design-samples');
+    mkdirSync(folder, { recursive: true });
+    const hash = createHash('sha256').update(buf).digest('hex');
+    const existingRows = local.prepare('SELECT id, label, file FROM fb_design_samples').all();
+    for (const row of existingRows) {
+      const p = join(folder, row.file);
+      if (!existsSync(p)) continue;
+      const existingHash = createHash('sha256').update(readFileSync(p)).digest('hex');
+      if (existingHash === hash) {
+        return { duplicate: true, skipped: true, id: row.id, label: row.label, file: row.file, url: '/design-samples/' + encodeURIComponent(row.file) };
+      }
+    }
+    if (existingRows.length >= MAX_DESIGN_SAMPLES) throw Error(`Tối đa ${MAX_DESIGN_SAMPLES} ảnh mẫu thiết kế. Hãy xóa bớt ảnh cũ trước.`);
     const mime = dm[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : dm[1].toLowerCase();
     const ext = mime.includes('png') ? '.png' : mime.includes('webp') ? '.webp' : '.jpg';
     const file = randomUUID() + ext;
-    const folder = join(dir, 'data/design-samples');
-    mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, file), buf);
     const id = 'ds-' + randomUUID().slice(0, 12);
     const label = String(name || 'Ảnh thiết kế mẫu').trim().slice(0, 120);
@@ -1551,8 +1560,8 @@ CREATE TABLE IF NOT EXISTS fb_design_style(
   }
 
   async function extractDesignStyle() {
-    const rows = local.prepare('SELECT label, file FROM fb_design_samples ORDER BY created_at DESC LIMIT 6').all();
-    if (!rows.length) throw Error('Chưa có ảnh thiết kế mẫu nào. Hãy tải lên 2–6 ảnh thiết kế cũ trước.');
+    const rows = local.prepare('SELECT label, file FROM fb_design_samples ORDER BY created_at DESC LIMIT 20').all();
+    if (!rows.length) throw Error('Chưa có ảnh thiết kế mẫu nào. Hãy tải lên 2–20 ảnh thiết kế cũ trước.');
     const folder = join(dir, 'data/design-samples');
     const imagePaths = rows.map(r => join(folder, r.file)).filter(p => existsSync(p));
     if (!imagePaths.length) throw Error('Không tìm thấy file ảnh thiết kế trên đĩa.');
@@ -1716,18 +1725,32 @@ CREATE TABLE IF NOT EXISTS fb_design_style(
       extraNotes: extraNotes || null,
     };
 
+    const lengthGuide = length === 'Ngắn'
+      ? 'Ưu tiên NGẮN GỌN (40–90 từ, 3–6 dòng thoáng), vào thẳng ý chính, không kéo dài.'
+      : length === 'Chi tiết'
+        ? 'Ưu tiên CHI TIẾT (150–260 từ), chia đoạn/bullet rõ ràng, phân tích sâu lợi ích nhưng vẫn tự nhiên, không lê thê.'
+        : length === 'Vừa phải'
+          ? 'Ưu tiên VỪA PHẢI (80–160 từ), cân bằng giữa cảm xúc và thông tin thực tế.'
+          : 'TỰ ĐỘNG điều chỉnh độ dài theo đúng chủ đề: bàn giao xe / tin nhanh / tương tác / Reels → ngắn gọn 40–80 từ; giới thiệu xe / dịch vụ / khuyến mãi → vừa 80–160 từ; so sánh / tư vấn kỹ thuật / câu chuyện khách hàng → chi tiết 150–250 từ.';
+
     const systemPrompt = [
-      'Bạn là copywriter Facebook chuyên cho đại lý xe máy Ý Piaggio / Vespa TOPCOM tại Việt Nam.',
+      'Bạn là Senior Copywriter Facebook cho hệ thống đại lý Piaggio / Vespa TOPCOM tại Việt Nam — viết tiếng Việt tự nhiên như người làm nội dung thật, sắc sảo, tinh tế, có nhịp đọc tốt trên điện thoại.',
       'QUY TẮC TUÂN THỦ BẮT BUỘC:',
       '1. TUYỆT ĐỐI KHÔNG bịa giá bán, số tiền giảm, phần trăm ưu đãi, quà tặng, thời hạn chương trình hoặc điều kiện trả góp nếu không có trong confirmedOffer hoặc product.price_text.',
       '2. KHÔNG viết lại địa chỉ/hotline/Zalo ở cuối body (hệ thống sẽ tự ghép chính xác thông tin showroom).',
-      '3. Tạo ĐÚNG 3 phương án khác góc rõ rệt (câu mở đầu, cấu trúc, giọng văn và lời kêu gọi KHÁC NHAU):',
-      '   - Phương án 1: "Trực diện & Bán hàng"',
-      '   - Phương án 2: "Cảm xúc & Phong cách Ý"',
-      '   - Phương án 3: "Tương tác & Mời showroom / Reels"',
-      '4. Với loại bài Reels & Livestream, phương án 3 nên ghi rõ Hook 3 giây đầu + caption ngắn gọn.',
-      '5. CHỈ tập trung viết nội dung bài đăng (KHÔNG cần tạo prompt hay brief ảnh ở bước này).',
-      '6. CHỈ trả JSON hợp lệ (không thêm giải thích ngoài JSON):',
+      '3. ĐỘ DÀI LINH HOẠT: ' + lengthGuide,
+      '   - Trong cùng 1 lần tạo, mỗi phương án cũng có thể dài/ngắn khác nhau cho hợp với góc viết của nó (ví dụ PA tương tác/Reels ngắn gọn hơn PA phân tích/cảm xúc).',
+      '4. CHẤT LƯỢNG CÂU CHỮ (CHỐNG VĂN AI SÁO RỖNG):',
+      '   - Dòng đầu (Hook) phải kéo người đọc dừng lướt: vào thẳng tình huống đời thường, chi tiết đắt giá về xe/màu/trải nghiệm lái, hoặc câu hỏi gợi đồng cảm. Không mở bài kiểu thông cáo báo chí.',
+      '   - CẤM dùng các cụm sáo rỗng: "Đừng bỏ lỡ", "Cơ hội vàng", "Bạn đã sẵn sàng chưa?", "Hôm nay chúng tôi hân hạnh", "Không chỉ... mà còn...", "Trải nghiệm đẳng cấp vượt trội", "Sở hữu ngay hôm nay để".',
+      '   - Trình bày thoáng cho màn hình điện thoại: mỗi đoạn 1–2 câu, ngắt nhịp hợp lý, bullet ngắn nếu liệt kê. Tiết chế 2–4 emoji đúng chỗ, không rải dày đặc.',
+      '   - Ưu tiên chi tiết cụ thể có trong dữ liệu đầu vào (tên xe, phiên bản, màu sắc, tính năng, khu vực showroom) thay vì khen chung chung.',
+      '5. Tạo ĐÚNG 3 phương án khác chất rõ rệt (khác câu mở đầu, nhịp câu, độ dài và lời kêu gọi):',
+      '   - Phương án 1: "Trực diện & Bán hàng" (gọn, rõ lợi ích, chốt hành động mượt)',
+      '   - Phương án 2: "Cảm xúc & Phong cách Ý" (tinh tế, giàu hình ảnh đời thường, không sến)',
+      '   - Phương án 3: "Tương tác & Mời showroom / Reels" (gần gũi, gợi bình luận/ghé xem; với Reels/Live ghi rõ Hook 3 giây đầu + caption ngắn)',
+      '6. CHỈ tập trung viết nội dung bài đăng (KHÔNG cần tạo prompt hay brief ảnh ở bước này).',
+      '7. CHỈ trả JSON hợp lệ (không thêm giải thích ngoài JSON):',
       '{"variants":[{"angle":"Trực diện & Bán hàng","headline":"...","body":"...","hashtags":"#...","altHeadlines":["...","..."]},{"angle":"Cảm xúc & Phong cách Ý","headline":"...","body":"...","hashtags":"#...","altHeadlines":["...","..."]},{"angle":"Tương tác & Mời showroom / Reels","headline":"...","body":"...","hashtags":"#...","altHeadlines":["...","..."]}]}',
     ].join('\n');
 
@@ -1736,7 +1759,7 @@ CREATE TABLE IF NOT EXISTS fb_design_style(
       JSON.stringify(factBlock, null, 2),
       styleGuide
         ? `\nSkill giọng văn Facebook (${styleGuide.skillPath} — CHỈ áp dụng văn phong, bố cục & quy tắc viết, không chép nội dung cũ):\n${String(styleGuide.skillMarkdown || formatStyleGuideSkillMd(styleGuide)).slice(0, 3500)}`
-        : '\nPhong cách mặc định: tiêu đề IN HOA ngắn gọn, câu rõ ý, emoji tiết chế hợp lý, CTA nhắn tin/ghé showroom.',
+        : '\nPhong cách mặc định: tiếng Việt tự nhiên đời thường, hook gọn sắc, mỗi đoạn 1–2 câu, emoji tiết chế, CTA mềm gợi nhắn tin hoặc ghé showroom.',
       (!styleGuide && sampleRows.length) ? `\nTrích đoạn bài mẫu tham khảo giọng văn:\n${sampleRows.map(s => String(s.body).slice(0, 500)).join('\n---\n')}` : '',
     ].filter(Boolean).join('\n');
 

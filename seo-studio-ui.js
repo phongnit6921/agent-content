@@ -531,11 +531,11 @@ function seoRenderSourcesPanel() {
     return '<section class="desk-panel">' +
       '<div class="desk-panel-head">' + tabsHtml + '<button type="button" class="desk-btn sm primary" id="seo-extract-ds"' + (seoStudioState.extractingDesign ? ' disabled' : '') + '>' + (seoStudioState.extractingDesign ? 'Đang phân tích ảnh…' : 'Rút trích Style ảnh SEO &amp; tạo Skill') + '</button></div>' +
       '<div class="desk-panel-body" style="display:grid;gap:12px">' +
-        '<div class="desk-note">Học <strong>bảng màu, ánh sáng, bố cục ngang 1.91:1/16:9 và phong cách biên tập web</strong> từ ảnh thumbnail website cũ (tối đa 12 ảnh PNG/JPG/WebP ≤ 5 MB).</div>' +
+        '<div class="desk-note">Học <strong>bảng màu, ánh sáng, bố cục ngang 1.91:1/16:9 và phong cách biên tập web</strong> từ ảnh thumbnail website cũ (tối đa 20 ảnh PNG/JPG/WebP ≤ 5 MB).</div>' +
         dsHtml +
         '<div class="desk-toolbar" style="padding-top:8px;border-top:1px solid var(--desk-border);flex-wrap:wrap">' +
           '<label class="desk-btn sm" style="cursor:pointer">' + (seoStudioState.uploadingDesign ? 'Đang tải ảnh lên…' : '+ Tải lên ảnh thumbnail SEO mẫu') + '<input type="file" id="seo-ds-file" multiple accept="image/png,image/jpeg,image/webp" hidden></label>' +
-          '<span class="desk-meta">Đã lưu ' + dSamples.length + '/12 ảnh mẫu</span>' +
+          '<span class="desk-meta">Đã lưu ' + dSamples.length + '/20 ảnh mẫu</span>' +
         '</div>' +
         gridHtml +
       '</div>' +
@@ -1261,10 +1261,11 @@ function seoBindEvents(v) {
   // SEO Design Style handlers
   const dsFile = v.querySelector('#seo-ds-file');
   if (dsFile) dsFile.onchange = async () => {
-    const list = [...(dsFile.files || [])].slice(0, 12);
+    const list = [...(dsFile.files || [])].slice(0, 20);
+    dsFile.value = '';
     if (!list.length) return;
     seoStudioState.uploadingDesign = true; rerender();
-    let ok = 0, lastErr = '';
+    let ok = 0, dup = 0, lastErr = '';
     try {
       for (const f of list) {
         const dataUrl = await new Promise((resolve, reject) => {
@@ -1273,11 +1274,17 @@ function seoBindEvents(v) {
           rd.onerror = () => reject(Error('Không đọc được file ' + f.name));
           rd.readAsDataURL(f);
         });
-        try { await seoApi('design-samples', 'POST', { name: f.name, dataUrl }); ok++; }
+        try {
+          const res = await seoApi('design-samples', 'POST', { name: f.name, dataUrl });
+          if (res?.duplicate || res?.skipped) dup++;
+          else ok++;
+        }
         catch (e) { lastErr = e.message; }
       }
       seoStudioState.data = await seoApi('state');
-      if (ok > 0) seoToast(`Đã tải lên ${ok} ảnh mẫu SEO.` + (lastErr ? ' ' + lastErr : ''), lastErr ? 'warning' : 'success');
+      const dupNote = dup ? ` (bỏ qua ${dup} ảnh trùng)` : '';
+      if (ok > 0) seoToast(`Đã tải lên ${ok} ảnh mẫu SEO${dupNote}.` + (lastErr ? ' ' + lastErr : ''), (lastErr || dup) ? 'warning' : 'success');
+      else if (dup > 0) seoToast(`Tất cả ${dup} ảnh đã tồn tại, bỏ qua trùng.`, 'info');
       else seoToast(lastErr || 'Không tải lên được ảnh nào.', 'error');
     } finally { seoStudioState.uploadingDesign = false; rerender(); }
   };

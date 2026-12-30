@@ -18,7 +18,7 @@ const fbStudioState = {
   topic: '',
   confirmedOffer: '',
   channel: 'Page showroom',
-  length: 'Vừa phải',
+  length: 'Tự động theo chủ đề',
   audience: '',
   extraNotes: '',
   catFields: {},
@@ -93,10 +93,9 @@ const FB_STYLES = {
 
 const FB_STEPS = [
   ['content', 'Xác định nội dung'],
-  ['write', 'Viết bài'],
+  ['write', 'Viết & chỉnh bài'],
   ['image', 'Tạo ảnh'],
-  ['edit', 'Chỉnh sửa'],
-  ['save', 'Lưu bài'],
+  ['review', 'Xem lại & Lưu'],
 ];
 
 const FB_CATEGORY_FIELDS = {
@@ -722,12 +721,12 @@ function fbRenderManagerPanel() {
         ).join('') + '</div>'
       : '<div class="desk-meta">Chưa có ảnh thiết kế mẫu nào được tải lên.</div>';
     body = '<div class="desk-panel-body" style="display:grid;gap:10px">' +
-      '<div class="desk-note">Học <strong>bảng màu, ánh sáng, bố cục, typography và đồ họa nền</strong> từ các ảnh thiết kế cũ (tối đa 12 ảnh PNG/JPG/WebP, mỗi ảnh ≤ 5 MB) — không sao chép nội dung chữ hay xe cố định.</div>' +
+      '<div class="desk-note">Học <strong>bảng màu, ánh sáng, bố cục, typography và đồ họa nền</strong> từ các ảnh thiết kế cũ (tối đa 20 ảnh PNG/JPG/WebP, mỗi ảnh ≤ 5 MB) — không sao chép nội dung chữ hay xe cố định.</div>' +
       '<div class="desk-toolbar" style="justify-content:space-between;flex-wrap:wrap"><strong>Style Thiết kế &amp; Skill hiện tại</strong><button type="button" class="desk-btn sm primary" id="fb-extract-ds"' + (fbStudioState.extractingDesign ? ' disabled' : '') + '>' + (fbStudioState.extractingDesign ? 'Đang phân tích ảnh…' : 'Rút trích Style Thiết kế &amp; tạo Skill') + '</button></div>' +
       dsHtml +
       '<div class="desk-toolbar" style="padding-top:8px;border-top:1px solid var(--desk-border);flex-wrap:wrap">' +
         '<label class="desk-btn sm" style="cursor:pointer">' + (fbStudioState.uploadingDesign ? 'Đang tải ảnh lên…' : '+ Tải lên ảnh thiết kế cũ') + '<input type="file" id="fb-ds-file" multiple accept="image/png,image/jpeg,image/webp" hidden></label>' +
-        '<span class="desk-meta">Đã lưu ' + dSamples.length + '/12 ảnh mẫu</span>' +
+        '<span class="desk-meta">Đã lưu ' + dSamples.length + '/20 ảnh mẫu</span>' +
       '</div>' +
       gridHtml +
     '</div>';
@@ -928,7 +927,7 @@ function fbRenderStudio(v) {
         '<details class="desk-raw-details"><summary>Tùy chọn nâng cao (kênh, độ dài, đối tượng, ghi chú)</summary><div class="fb-form-stack" style="margin-top:8px">' +
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
             '<select class="desk-select fb-select" id="fb-channel" aria-label="Kênh">' + ['Page showroom', 'Page công ty', 'Fanpage cá nhân'].map(x => '<option' + (fbStudioState.channel === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
-            '<select class="desk-select fb-select" id="fb-length" aria-label="Độ dài">' + ['Ngắn', 'Vừa phải', 'Chi tiết'].map(x => '<option' + (fbStudioState.length === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+            '<select class="desk-select fb-select" id="fb-length" aria-label="Độ dài">' + ['Tự động theo chủ đề', 'Ngắn', 'Vừa phải', 'Chi tiết'].map(x => '<option' + (fbStudioState.length === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
           '</div>' +
           '<input class="desk-input" id="fb-audience" placeholder="Đối tượng (vd: người đi làm trẻ yêu phong cách Ý)" value="' + esc(fbStudioState.audience) + '">' +
           '<input class="desk-input" id="fb-notes" placeholder="Ghi chú thêm cho AI" value="' + esc(fbStudioState.extraNotes) + '">' +
@@ -943,6 +942,9 @@ function fbRenderStudio(v) {
       selectedProds.length ? selectedProds.map(p => p.name).join(', ') : (fbStudioState.customProduct || ''),
       fbStudioState.topic ? '"' + fbStudioState.topic.slice(0, 60) + (fbStudioState.topic.length > 60 ? '…' : '') + '"' : '',
     ].filter(Boolean);
+    const altHtml = activeVariant?.altHeadlines?.length
+      ? '<div class="fb-alt-hooks"><span class="desk-meta">Tiêu đề thay thế (bấm để đổi dòng đầu):</span>' + activeVariant.altHeadlines.map((h, i) => '<button type="button" class="fb-alt-hook" data-fb-alt="' + i + '">' + esc(h) + '</button>').join('') + '</div>'
+      : '';
     const variantsHtml = res?.variants?.length
       ? '<div class="fb-variant-split">' +
           '<div class="fb-variant-tabs" role="tablist" aria-label="Chọn phương án bài viết">' +
@@ -958,17 +960,21 @@ function fbRenderStudio(v) {
           '<article class="fb-variant-reader">' +
             '<div class="fb-variant-reader-head">' +
               '<div><strong>' + (fbStudioState.variantIdx + 1) + '. ' + esc(activeVariant?.angle || '') + '</strong>' +
-              '<div class="desk-meta">' + String(activeVariant?.body || '').length + ' ký tự</div></div>' +
+              '<div class="desk-meta" id="fb-char-count">' + String(activeVariant?.body || '').length + ' ký tự</div></div>' +
               '<button type="button" class="desk-btn sm" id="fb-copy-post">Sao chép bài</button>' +
             '</div>' +
             (activeVariant?.warnings?.length ? '<div class="fb-warn-box">' + activeVariant.warnings.map(esc).join('<br>') + '</div>' : '') +
-            '<div class="fb-variant-full">' + esc(activeVariant?.body || '') + '</div>' +
+            altHtml +
+            '<div class="fb-form-stack" style="margin-top:8px">' +
+              '<div class="fb-field"><label class="fb-field-label" for="fb-edit-title">Tiêu đề bài viết</label><input class="desk-input" id="fb-edit-title" maxlength="240" value="' + esc(activeVariant?.headline || '') + '"></div>' +
+              '<div class="fb-field"><label class="fb-field-label" for="fb-draft-body">Nội dung bài đăng (chỉnh sửa trực tiếp)</label><textarea class="desk-textarea fb-textarea-lg" id="fb-draft-body" rows="12" aria-label="Nội dung bài đăng Facebook">' + esc(activeVariant?.body || '') + '</textarea></div>' +
+            '</div>' +
           '</article>' +
         '</div>'
       : '<div class="desk-note">Bấm <strong>Tạo 3 phương án bằng Codex</strong> để AI viết 3 góc bài khác nhau theo Skill giọng văn' + (d?.styleGuide ? ' đã học' : ' mặc định') + '. (Brief ảnh sẽ tạo ở <strong>Bước 3 · Tạo ảnh</strong>.)</div>';
 
     stepCard = '<section class="desk-panel fb-step-card">' +
-      '<div class="desk-panel-head"><h3>Bước 2 · Viết bài</h3>' + (res?.model ? '<span class="desk-meta">' + esc(res.model) + '</span>' : '<span class="desk-meta">Codex</span>') + '</div>' +
+      '<div class="desk-panel-head"><h3>Bước 2 · Viết &amp; chỉnh bài</h3>' + (res?.model ? '<span class="desk-meta">' + esc(res.model) + '</span>' : '<span class="desk-meta">Codex</span>') + '</div>' +
       '<div class="desk-panel-body fb-form-stack">' +
         '<div class="fb-summary-bar">' +
           '<span class="desk-meta">' + (summaryBits.length ? esc(summaryBits.join(' · ')) : 'Chưa nhập chủ đề hoặc chọn xe ở Bước 1.') + '</span>' +
@@ -1094,92 +1100,92 @@ function fbRenderStudio(v) {
     stepCard = '<section class="desk-panel fb-step-card">' +
       '<div class="desk-panel-head"><h3>Bước 3 · Tạo ảnh</h3><span class="desk-meta">Có thể bỏ qua nếu chưa cần ảnh</span></div>' +
       '<div class="desk-panel-body fb-form-stack">' + imageBody + '</div>' +
-      fbStepFoot('write', 'edit', 'Tiếp theo: Chỉnh sửa →') +
+      fbStepFoot('write', 'review', 'Tiếp theo: Xem lại & Lưu →') +
     '</section>';
-  } else if (step === 'edit') {
-    const warnHtml = activeVariant?.warnings?.length ? '<div class="fb-warn-box">' + activeVariant.warnings.map(esc).join('<br>') + '</div>' : '';
-    const altHtml = activeVariant?.altHeadlines?.length
-      ? '<div class="fb-alt-hooks"><span class="desk-meta">Tiêu đề thay thế (bấm để đổi dòng đầu):</span>' + activeVariant.altHeadlines.map((h, i) => '<button type="button" class="fb-alt-hook" data-fb-alt="' + i + '">' + esc(h) + '</button>').join('') + '</div>'
-      : '';
-    const br = fbStudioState.imageBrief || res?.imageBrief;
-    const briefHtml = br
-      ? '<details class="desk-raw-details"><summary>Xem Brief ảnh &amp; Prompt thiết kế gốc</summary><div class="fb-form-stack" style="margin-top:8px">' +
-          '<div class="fb-guide-grid">' + (br.artDirection ? '<div class="fb-guide-box" style="grid-column:1/-1"><strong>Concept thị giác (Art Direction)</strong><span>' + esc(br.artDirection) + '</span></div>' : '') + '<div class="fb-guide-box"><strong>Bố cục &amp; tỷ lệ</strong><span>' + esc(br.template) + ' · ' + esc(br.ratio) + '</span></div><div class="fb-guide-box"><strong>Tiêu đề &amp; dòng phụ</strong><span>' + esc(br.headline) + ' — ' + esc(br.subline) + '</span></div></div>' +
-          '<div class="fb-field"><div class="fb-field-label"><span>Prompt thiết kế có chữ</span><button type="button" class="desk-btn sm" data-fb-copy-text="withText">Sao chép</button></div><pre class="fb-prompt-pre">' + esc(br.promptWithText || '—') + '</pre></div>' +
-          '<div class="fb-field"><div class="fb-field-label"><span>Prompt thiết kế không chữ</span><button type="button" class="desk-btn sm" data-fb-copy-text="noText">Sao chép</button></div><pre class="fb-prompt-pre">' + esc(br.promptNoText || '—') + '</pre></div>' +
-        '</div></details>'
-      : '';
-    const editorBody = activeVariant
+  } else {
+    const bodyText = activeVariant?.body || '';
+    const willAttach = Boolean(fbStudioState.aiImage?.file && fbStudioState.attachAiImage !== false);
+    const reviewBody = activeVariant
       ? '<div class="fb-edit-split">' +
-          '<div class="fb-form-stack">' +
-            '<div class="fb-chip-row">' + res.variants.map((vr, i) => '<button type="button" class="desk-chip ' + (fbStudioState.variantIdx === i ? 'active' : '') + '" data-fb-vidx="' + i + '">' + (i + 1) + '. ' + esc(vr.angle) + '</button>').join('') + '</div>' +
-            warnHtml + altHtml +
-            '<div class="fb-field"><label class="fb-field-label" for="fb-edit-title">Tiêu đề bài viết</label><input class="desk-input" id="fb-edit-title" maxlength="240" value="' + esc(activeVariant.headline || '') + '"></div>' +
-            '<div class="fb-field"><div class="fb-field-label"><span>Nội dung bài đăng</span><span class="desk-meta" id="fb-char-count">' + activeVariant.body.length + ' ký tự</span></div><textarea class="desk-textarea fb-textarea-lg" id="fb-draft-body" rows="12" aria-label="Nội dung bài đăng Facebook">' + esc(activeVariant.body) + '</textarea></div>' +
-            briefHtml +
-          '</div>' +
-          '<div class="fb-preview-sticky">' +
+          '<div>' +
             '<div class="desk-meta" style="margin-bottom:6px;font-weight:600">Xem trước bài viết trên Facebook</div>' +
             '<article class="fb-post-card">' +
               '<div class="fb-post-head">' +
                 '<div class="fb-post-avatar">' + (d?.brand?.logoUrl ? '<img src="' + esc(d.brand.logoUrl) + '" alt="Logo">' : (typeof TOPCOM_LOGO !== 'undefined' ? TOPCOM_LOGO : '<strong>T</strong>')) + '</div>' +
                 '<div class="fb-post-meta"><strong>' + esc(activeSr?.name || 'TOPCOM') + '</strong><span>Vừa xong · ' + esc(catObj?.label || 'Facebook') + '</span></div>' +
               '</div>' +
-              '<div class="fb-preview-body" id="fb-preview-body">' + esc(activeVariant.body) + '</div>' +
+              '<div class="fb-preview-body" id="fb-preview-body">' + esc(bodyText) + '</div>' +
               (fbStudioState.aiImage
                 ? '<div class="fb-post-media"><img src="' + esc(fbStudioState.aiImage.url) + '" alt="Ảnh Facebook AI" style="width:100%;max-height:520px;object-fit:contain;display:block"></div>'
-                : '<div class="fb-post-no-img">Chưa có ảnh AI đính kèm — quay lại <strong>Bước 3 · Tạo ảnh</strong> để thêm ảnh.</div>') +
+                : '<div class="fb-post-no-img">Chưa có ảnh AI đính kèm — quay lại <strong>Bước 3 · Tạo ảnh</strong> nếu muốn thêm ảnh.</div>') +
               '<div class="fb-preview-react"><span>👍 Thích</span><span>💬 Bình luận</span><span>↗ Chia sẻ</span></div>' +
             '</article>' +
           '</div>' +
+          '<div class="fb-form-stack" style="align-content:start">' +
+            '<div class="fb-guide-grid">' +
+              '<div class="fb-guide-box"><strong>Showroom &amp; loại bài</strong><span>' + esc(activeSr?.name || 'TOPCOM') + ' · ' + esc(catObj?.label || '') + '</span></div>' +
+              '<div class="fb-guide-box"><strong>Độ dài nội dung</strong><span>' + bodyText.length + ' ký tự</span></div>' +
+              '<div class="fb-guide-box"><strong>Ảnh đính kèm</strong><span>' + (willAttach ? 'Kèm ảnh AI đã tạo' : 'Chưa đính kèm ảnh AI') + '</span></div>' +
+              '<div class="fb-guide-box"><strong>Kiểm tra cảnh báo</strong><span>' + (activeVariant.warnings?.length ? activeVariant.warnings.length + ' lưu ý cần xem lại' : 'Không phát hiện giá/ưu đãi chưa xác nhận') + '</span></div>' +
+            '</div>' +
+            (activeVariant?.warnings?.length ? '<div class="fb-warn-box">' + activeVariant.warnings.map(esc).join('<br>') + '</div>' : '') +
+            (fbStudioState.editingArticle ? '<div class="desk-note" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Đang chỉnh sửa bài đã lưu. Bấm <strong>Cập nhật lại bài viết</strong> để ghi đè vào bài cũ.</span><button type="button" class="desk-link" id="fb-save-as-new">Tạo thành bản mới</button></div>' : '') +
+            (fbStudioState.aiImage ? '<label class="fb-ref-chip" style="cursor:pointer;justify-self:start"><input type="checkbox" id="fb-attach-ai-post"' + (fbStudioState.attachAiImage ? ' checked' : '') + '><img src="' + esc(fbStudioState.aiImage.url) + '" alt=""><span>Đính kèm ảnh AI này khi lưu vào Bài viết</span></label>' : '') +
+            (fbStudioState.savingDraft
+              ? '<div class="desk-note">Đang lưu bài viết' + (willAttach ? ' kèm ảnh AI' : '') + ' vào kho Bài viết…</div>'
+              : '') +
+            (fbStudioState.savedArticle
+              ? '<div class="fb-ok-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
+                  '<span>✓ Đã lưu bài: <strong>' + esc(fbStudioState.savedArticle.title) + '</strong></span>' +
+                  '<div class="desk-toolbar"><button type="button" class="desk-btn sm primary" id="fb-open-saved">Mở trong Bài viết</button><button type="button" class="desk-btn sm" id="fb-new-post">+ Tạo bài mới</button></div>' +
+                '</div>'
+              : '') +
+            '<div class="desk-toolbar" style="flex-wrap:wrap">' +
+              '<button type="button" class="desk-btn ' + (fbStudioState.savedArticle ? 'sm' : 'primary') + '" id="fb-save-draft"' + (fbStudioState.savingDraft ? ' disabled' : '') + '>' + (fbStudioState.savingDraft ? 'Đang lưu…' : (fbStudioState.editingArticle ? 'Cập nhật lại bài viết' : (fbStudioState.savedArticle ? 'Lưu thêm bản mới' : 'Lưu vào Bài viết'))) + '</button>' +
+              '<button type="button" class="desk-btn sm" data-fb-step="write">← Sửa nội dung</button>' +
+              '<button type="button" class="desk-btn sm" id="fb-copy-post">Sao chép bài</button>' +
+              '<button type="button" class="desk-btn sm" id="fb-dl-txt">Tải .txt</button>' +
+              (fbStudioState.aiImage ? '<a class="desk-btn sm" download="topcom-ai.png" href="' + esc(fbStudioState.aiImage.url) + '">Tải ảnh PNG</a>' : '') +
+            '</div>' +
+          '</div>' +
         '</div>'
-      : '<div class="desk-note">Chưa có nội dung bài viết. Hãy quay lại <strong>Bước 2 · Viết bài</strong> để AI tạo 3 phương án trước.</div>';
+      : '<div class="desk-note">Chưa có bài viết để xem lại và lưu. Quay lại <strong>Bước 2 · Viết &amp; chỉnh bài</strong> để tạo nội dung nhé.</div>';
     stepCard = '<section class="desk-panel fb-step-card">' +
-      '<div class="desk-panel-head"><h3>Bước 4 · Chỉnh sửa</h3><span class="desk-meta">Cột trái chỉnh sửa · cột phải xem trước như bài Facebook</span></div>' +
-      '<div class="desk-panel-body fb-form-stack">' + editorBody + '</div>' +
-      fbStepFoot('image', 'save', fbStudioState.savingDraft ? 'Đang lưu…' : (fbStudioState.editingArticle ? 'Cập nhật & hoàn tất →' : 'Lưu bài →'), '', 'fb-step4-save') +
-    '</section>';
-  } else {
-    const bodyText = activeVariant?.body || '';
-    const willAttach = Boolean(fbStudioState.aiImage?.file && fbStudioState.attachAiImage !== false);
-    const saveBody = activeVariant
-      ? '<div class="fb-guide-grid">' +
-          '<div class="fb-guide-box"><strong>Showroom &amp; loại bài</strong><span>' + esc(activeSr?.name || 'TOPCOM') + ' · ' + esc(catObj?.label || '') + '</span></div>' +
-          '<div class="fb-guide-box"><strong>Độ dài nội dung</strong><span>' + bodyText.length + ' ký tự</span></div>' +
-          '<div class="fb-guide-box"><strong>Ảnh đính kèm</strong><span>' + (willAttach ? 'Kèm ảnh AI đã tạo' : 'Chưa đính kèm ảnh AI') + '</span></div>' +
-          '<div class="fb-guide-box"><strong>Kiểm tra cảnh báo</strong><span>' + (activeVariant.warnings?.length ? activeVariant.warnings.length + ' lưu ý cần xem lại' : 'Không phát hiện giá/ưu đãi chưa xác nhận') + '</span></div>' +
-        '</div>' +
-        (fbStudioState.editingArticle ? '<div class="desk-note" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Đang chỉnh sửa bài đã lưu. Bấm <strong>Cập nhật bài viết</strong> để ghi đè vào bài cũ.</span><button type="button" class="desk-link" id="fb-save-as-new">Tạo thành bản mới</button></div>' : '') +
-        (fbStudioState.aiImage ? '<label class="fb-ref-chip" style="cursor:pointer;justify-self:start"><input type="checkbox" id="fb-attach-ai-post"' + (fbStudioState.attachAiImage ? ' checked' : '') + '><img src="' + esc(fbStudioState.aiImage.url) + '" alt=""><span>Đính kèm ảnh AI này khi lưu vào Bài viết</span></label>' : '') +
-        (fbStudioState.savingDraft
-          ? '<div class="desk-note">Đang lưu bài viết' + (willAttach ? ' kèm ảnh AI' : '') + ' vào kho Bài viết…</div>'
-          : '') +
-        (fbStudioState.savedArticle
-          ? '<div class="fb-ok-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
-              '<span>✓ Đã lưu bài: <strong>' + esc(fbStudioState.savedArticle.title) + '</strong></span>' +
-              '<div class="desk-toolbar"><button type="button" class="desk-btn sm primary" id="fb-open-saved">Mở trong Bài viết</button><button type="button" class="desk-btn sm" id="fb-new-post">+ Tạo bài mới</button></div>' +
-            '</div>'
-          : '') +
-        '<div class="desk-toolbar" style="flex-wrap:wrap">' +
-          '<button type="button" class="desk-btn ' + (fbStudioState.savedArticle ? 'sm' : 'primary') + '" id="fb-save-draft"' + (fbStudioState.savingDraft ? ' disabled' : '') + '>' + (fbStudioState.savingDraft ? 'Đang lưu…' : (fbStudioState.editingArticle ? 'Cập nhật lại bài viết' : (fbStudioState.savedArticle ? 'Lưu thêm bản mới' : 'Lưu vào Bài viết'))) + '</button>' +
-          '<button type="button" class="desk-btn sm" id="fb-copy-post">Sao chép bài</button>' +
-          '<button type="button" class="desk-btn sm" id="fb-dl-txt">Tải .txt</button>' +
-          (fbStudioState.aiImage ? '<a class="desk-btn sm" download="topcom-ai.png" href="' + esc(fbStudioState.aiImage.url) + '">Tải ảnh PNG</a>' : '') +
-        '</div>'
-      : '<div class="desk-note">Chưa có bài viết để lưu. Quay lại <strong>Bước 2 · Viết bài</strong> để tạo nội dung nhé.</div>';
-    stepCard = '<section class="desk-panel fb-step-card">' +
-      '<div class="desk-panel-head"><h3>Bước 5 · Lưu bài</h3><span class="desk-meta">Kiểm tra lần cuối &amp; lưu vào Bài viết</span></div>' +
-      '<div class="desk-panel-body fb-form-stack">' + saveBody + '</div>' +
-      fbStepFoot('edit', '', '') +
+      '<div class="desk-panel-head"><h3>Bước 4 · Xem lại &amp; Lưu</h3><span class="desk-meta">Xem trước như bài Facebook &amp; bấm lưu nếu vừa ý</span></div>' +
+      '<div class="desk-panel-body fb-form-stack">' + reviewBody + '</div>' +
+      fbStepFoot('image', '', '') +
     '</section>';
   }
 
-  v.innerHTML = '<div class="desk">' + topBar + stepperHtml + stepCard + '</div>' + fbRenderLoginModal();
+  v.innerHTML = '<div class="desk">' + topBar + stepperHtml + stepCard + '</div>' + fbRenderLoginModal() + fbRenderLoadingOverlay();
   fbBindEvents(v);
   if (step === 'image') {
     fbEnsureRefImagesChecked(v);
     if (fbStudioState.imageMode === 'canvas') fbRenderPosterCanvas(v.querySelector('#fb-poster-canvas'));
   }
+}
+
+function fbRenderLoadingOverlay() {
+  let title = '', desc = '';
+  if (fbStudioState.generating) {
+    title = 'Đang viết 3 phương án bài…';
+    desc = 'Codex CLI đang phân tích chủ đề & giọng văn TOPCOM. Vui lòng chờ khoảng 10–25 giây…';
+  } else if (fbStudioState.briefing) {
+    title = 'Đang tạo Brief ảnh sáng tạo…';
+    desc = 'Codex CLI đang xây dựng bố cục & mô tả ảnh theo style thiết kế đã học…';
+  } else if (fbStudioState.aiImaging) {
+    title = 'Đang tạo ảnh AI…';
+    desc = 'Codex CLI đang dựng hình ảnh. Quá trình thường mất 20–45 giây, vui lòng không chuyển trang…';
+  } else {
+    return '';
+  }
+  return '<div class="fb-loading-overlay" role="status" aria-live="assertive" aria-busy="true">' +
+    '<div class="fb-loading-card">' +
+      '<div class="fb-loading-spinner" aria-hidden="true"></div>' +
+      '<strong>' + esc(title) + '</strong>' +
+      '<span>' + esc(desc) + '</span>' +
+    '</div>' +
+  '</div>';
 }
 
 function fbSafeHttpsUrl(u) {
@@ -1683,7 +1689,7 @@ function fbBindEvents(v) {
     const vr = fbStudioState.result?.variants?.[fbStudioState.variantIdx];
     if (!vr) { fbToast('Chưa có nội dung bài viết để lưu.', 'warning'); return; }
     fbStudioState.savingDraft = true;
-    fbStudioState.step = 'save';
+    fbStudioState.step = 'review';
     rerender();
     try {
       const title = (vr.headline || fbStudioState.topic || fbCurrentProduct()?.name || 'Bài viết Facebook').slice(0, 200);
@@ -1830,10 +1836,11 @@ function fbBindEvents(v) {
 
   const dsFile = v.querySelector('#fb-ds-file');
   if (dsFile) dsFile.onchange = async () => {
-    const list = [...(dsFile.files || [])].slice(0, 12);
+    const list = [...(dsFile.files || [])].slice(0, 20);
+    dsFile.value = '';
     if (!list.length) return;
     fbStudioState.uploadingDesign = true; rerender();
-    let ok = 0, lastErr = '';
+    let ok = 0, dup = 0, lastErr = '';
     try {
       for (const f of list) {
         const dataUrl = await new Promise((resolve, reject) => {
@@ -1842,11 +1849,17 @@ function fbBindEvents(v) {
           rd.onerror = () => reject(Error('Không đọc được file ' + f.name));
           rd.readAsDataURL(f);
         });
-        try { await fbApi('design-samples', 'POST', { name: f.name, dataUrl }); ok++; }
+        try {
+          const res = await fbApi('design-samples', 'POST', { name: f.name, dataUrl });
+          if (res?.duplicate || res?.skipped) dup++;
+          else ok++;
+        }
         catch (e) { lastErr = e.message; }
       }
       fbStudioState.data = await fbApi('state');
-      if (ok > 0) fbToast(`Đã tải lên ${ok} ảnh thiết kế mẫu.` + (lastErr ? ' ' + lastErr : ''), lastErr ? 'warning' : 'success');
+      const dupNote = dup ? ` (bỏ qua ${dup} ảnh trùng)` : '';
+      if (ok > 0) fbToast(`Đã tải lên ${ok} ảnh thiết kế mẫu${dupNote}.` + (lastErr ? ' ' + lastErr : ''), (lastErr || dup) ? 'warning' : 'success');
+      else if (dup > 0) fbToast(`Tất cả ${dup} ảnh đã tồn tại, bỏ qua trùng.`, 'info');
       else fbToast(lastErr || 'Không tải lên được ảnh nào.', 'error');
     } finally { fbStudioState.uploadingDesign = false; rerender(); }
   };
@@ -1983,7 +1996,7 @@ window.fbOpenInStudio = function(article) {
     ? { file: article.imageFile, url: '/images/' + encodeURIComponent(article.imageFile) }
     : null;
   fbStudioState.attachAiImage = Boolean(article.imageFile);
-  fbStudioState.step = 'edit';
+  fbStudioState.step = 'write';
   if (title) fbStudioState.canvas.headline = title.slice(0, 90);
   if (typeof go === 'function') go('Viết bài Facebook');
 };

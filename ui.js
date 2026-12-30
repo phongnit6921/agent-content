@@ -90,24 +90,14 @@ function initQuotaWidget(){
     pop.style.top='auto';
   }
   function render(q){
-    const anti=q?.antigravity, cdx=q?.codex;
-    const aRem=anti?.quota?.fiveHour?.remainingPercent??null;
+    const cdx=q?.codex;
     const cRem=cdx?.quota?.fiveHour?.remainingPercent??null;
-    const aTone=quotaTone(aRem), cTone=quotaTone(cRem);
-    const extra=Array.isArray(anti?.quota?.groups)?anti.quota.groups.find(g=>!/gemini/i.test(String(g?.name||''))):null;
+    const cTone=quotaTone(cRem);
     slot.innerHTML=
-      '<div class="quota-box" tabindex="0" aria-label="Hạn mức Antigravity và Codex">'+
-        '<div class="quota-row" title="Antigravity'+(aRem!=null?' · còn '+aRem+'% (5 giờ)':'')+'"><span class="quota-ico agy">'+AGY_LOGO+(anti?.active?'<i class="quota-dot"></i>':'')+'</span><div class="quota-track"><div class="quota-fill '+aTone+'" style="width:'+(aRem??0)+'%"></div></div><span class="quota-pct '+aTone+'">'+(aRem!=null?aRem+'%':'--')+'</span></div>'+
+      '<div class="quota-box" tabindex="0" aria-label="Hạn mức Codex">'+
         '<div class="quota-row" title="Codex'+(cRem!=null?' · còn '+cRem+'% (5 giờ)':'')+'"><span class="quota-ico cdx">'+CDX_LOGO+(cdx?.active?'<i class="quota-dot"></i>':'')+'</span><div class="quota-track"><div class="quota-fill '+cTone+'" style="width:'+(cRem??0)+'%"></div></div><span class="quota-pct '+cTone+'">'+(cRem!=null?cRem+'%':'--')+'</span></div>'+
       '</div>';
     pop.innerHTML=
-      '<div class="quota-sec">'+
-        '<div class="quota-head"><strong><span style="color:#2563eb">'+AGY_LOGO+'</span>Antigravity</strong><div class="quota-tags">'+(anti?.active?'<span class="quota-tag active">Đang dùng</span>':'<span class="quota-tag idle">'+(anti?.enabled?'Sẵn sàng':'Chưa bật')+'</span>')+'</div></div>'+
-        '<p class="quota-model">Model: <b>'+qEsc(anti?.activeModelLabel||'Gemini (Mặc định)')+'</b></p>'+
-        quotaWinHtml('5 giờ (Gemini)',anti?.quota?.fiveHour)+
-        quotaWinHtml('Tuần (Gemini)',anti?.quota?.weekly)+
-        (extra?.weekly?'<div class="quota-extra"><span>'+qEsc(extra.name)+' (tuần)</span><strong class="quota-pct '+quotaTone(extra.weekly.remainingPercent)+'" style="width:auto">còn '+extra.weekly.remainingPercent+'%</strong></div>':'')+
-      '</div>'+
       '<div class="quota-sec">'+
         '<div class="quota-head"><strong><span style="color:#059669">'+CDX_LOGO+'</span>Codex</strong><div class="quota-tags">'+(cdx?.quota?.plan?'<span class="quota-tag plan">'+qEsc(cdx.quota.plan)+'</span>':'')+(cdx?.active?'<span class="quota-tag active">Đang dùng</span>':'<span class="quota-tag idle">'+(cdx?.enabled?'Sẵn sàng':'Chưa bật')+'</span>')+'</div></div>'+
         '<p class="quota-model">Model: <b>'+qEsc(cdx?.activeModelLabel||'default')+'</b></p>'+
