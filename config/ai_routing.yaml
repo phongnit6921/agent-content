@@ -1,0 +1,79 @@
+# Chỉ chấp nhận provider: "gemini" hoặc "codex"
+default_mode: live
+default_fallback_enabled: true
+qa_independence_policy: warn_require_confirm
+providers:
+  gemini:
+    api_key_env: GEMINI_API_KEY
+    default_model: gemini-4-neon-high
+    fast_model: gemini-4-hydrogen-medium
+    embedding_model: gemini-embedding-001
+  codex:
+    api_key_env: CODEX_API_KEY
+    base_url_env: CODEX_BASE_URL
+    default_model: gpt-6-luna
+    fast_model: gpt-6-luna
+    embedding_model: text-embedding-3-small
+tasks:
+  stage2_topical_map:
+    provider: gemini
+    model: gemini-4-neon-high
+    temperature: 0.3
+    note: Dựng khung Topical Map ngữ nghĩa (ngữ cảnh dài)
+  stage4_intent_classifier:
+    provider: gemini
+    model: gemini-4-hydrogen-medium
+    temperature: 0.0
+    note: Phân loại batch Search Intent & Page Type nhanh, rẻ
+  stage7_content_brief:
+    provider: gemini
+    model: gemini-4-neon-high
+    temperature: 0.3
+    note: Đọc Top 5 đối thủ + Knowledge Base để xuất Content Brief
+  stage9_section_writer:
+    provider: gemini
+    model: gemini-4-neon-high
+    temperature: 0.5
+    note: Viết nội dung tiếng Việt tự nhiên, tối ưu GEO/AEO
+  stage9_editor_polish:
+    provider: gemini
+    model: gemini-4-neon-high
+    temperature: 0.2
+    note: Biên tập chặt chẽ, cắt câu thừa, chuẩn hóa Markdown
+  stage10_link_injector:
+    provider: gemini
+    model: gemini-4-neon-high
+    temperature: 0.1
+    note: Chèn Internal Link chính xác, không làm hỏng cấu trúc Markdown
+  stage11_media_planner:
+    provider: codex
+    model: gpt-6-luna
+    temperature: 0.4
+    note: Lên kế hoạch vị trí ảnh, tên file SEO và Alt text
+  stage12_meta_schema:
+    provider: gemini
+    model: gemini-4-neon-high
+    temperature: 0.0
+    note: Sinh JSON-LD Schema chặt cú pháp, không lỗi ngoặc
+  stage18_executive_summary:
+    provider: gemini
+    model: gemini-4-neon-high
+    temperature: 0.2
+    note: Tóm tắt báo cáo tuần từ số liệu GSC/Audit
+  stage20_qa_judge:
+    provider: codex
+    model: gpt-6-luna
+    temperature: 0.0
+    note: Chấm QA độc lập (dùng AI khác với AI viết bài để tránh thiên vị)
+  embeddings:
+    provider: gemini
+    model: gemini-embedding-001
+    note: Tạo vector ngữ nghĩa cho clustering và RAG Knowledge Base
+image_generation:
+  mode: generate
+  provider: gemini_imagen
+  gemini_model: antigravity-nano-banana
+  openai_model: gpt-image-2.6-sunburst
+  fallback_enabled: true
+  max_width: 1200
+  quality: 82

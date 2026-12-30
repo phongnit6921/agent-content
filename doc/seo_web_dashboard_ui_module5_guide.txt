@@ -1,0 +1,195 @@
+================================================================================
+TECHNICAL SPECIFICATION & BUILD GUIDE
+MODULE 5: MULTI-PROJECT MANAGER, FASTAPI BACKEND & WEB DASHBOARD (UX/UI)
+================================================================================
+Mục đích tài liệu: Đặc tả chi tiết tầng Backend API (FastAPI) và giao diện người
+dùng Web Dashboard (React + Tailwind + shadcn/ui + Recharts) giúp quản lý nhiều
+dự án (1 Dự án = 1 Website), theo dõi chỉ số của Agent & từng dự án, duyệt bài
+Human-in-the-loop trực quan và cấu hình phân bổ AI (Gemini / Codex) không cần
+chạm vào file code.
+
+--------------------------------------------------------------------------------
+1. TỔNG QUAN UX/UI & KIẾN TRÚC GIAO DIỆN
+--------------------------------------------------------------------------------
+1.1. Triết lý thiết kế
+- Phong cách: Hiện đại, tối giản, dễ thao tác kiểu Workspace (tương tự Notion /
+  Linear / Vercel Dashboard), ưu tiên độ rõ ràng của số liệu và nút hành động.
+- Bố cục khung (App Shell):
+  + Thanh Sidebar trái cố định:
+    * Trên cùng: **Project Switcher Dropdown** (chuyển nhanh giữa "Toàn hệ thống"
+      hoặc bất kỳ website nào + nút `+ Thêm dự án mới`).
+    * Menu điều hướng 6 mục chính:
+      1. Tổng quan (Dashboard)
+      2. Dự án & Cài đặt (Projects & Settings)
+      3. Chiến lược & Topical Map (Strategy)
+      4. Trung tâm Duyệt bài (Approval Queue - có badge đếm số bài chờ duyệt)
+      5. Kỹ thuật & Cảnh báo (Tech Audit & Decay)
+      6. Điều khiển AI & Jobs (AI Router & Jobs)
+  + Thanh Topbar: Hiển thị tên dự án hiện tại, trạng thái kết nối (xanh/đỏ),
+    chi phí AI hôm nay (`$X.XX / $10.00`) và nút chạy nhanh (`+ Tạo Job mới`).
+
+--------------------------------------------------------------------------------
+2. ĐẶC TẢ CHI TIẾT 6 MÀN HÌNH CỐT LÕI
+--------------------------------------------------------------------------------
+
+=== MÀN HÌNH 1: DASHBOARD TỔNG QUAN (GLOBAL & PROJECT VIEW) ===
+Hỗ trợ 2 chế độ xem tùy theo lựa chọn trên Project Switcher:
+
+A. Chế độ "Toàn hệ thống" (Agent Ops Dashboard):
+- 4 Thẻ KPI trên cùng:
+  1. Tổng số dự án đang hoạt động.
+  2. Trạng thái Job Queue (`Đang chạy` / `Chờ duyệt` / `Lỗi cần xử lý`).
+  3. Tỷ lệ Pass QA vòng 1 (`% bài đạt >= 80 điểm ngay lần đầu`).
+  4. Chi phí AI tháng này (hiển thị tách biệt tỷ trọng **Gemini vs Codex**).
+- Biểu đồ 1 (Bar/Line Chart): Chi phí & Token tiêu thụ 30 ngày gần nhất (2 màu
+  riêng cho `Gemini` và `Codex`).
+- Biểu đồ 2 (Table): Danh sách nhanh các dự án kèm Traffic 28 ngày, % hoàn thành
+  Topical Map, số bài chờ duyệt và số lỗi kỹ thuật CRITICAL.
+
+B. Chế độ "Chi tiết 1 Dự án" (Project SEO Progress Dashboard):
+- 4 Thẻ KPI của website:
+  1. GSC Clicks & Impressions 28 ngày (kèm % tăng/giảm so với kỳ trước).
+  2. Vị trí trung bình & CTR trung bình.
+  3. Tiến độ Topical Map (`X / Y bài đã hoàn thành` — thanh progress bar).
+  4. Technical Health Score (0-100) + số bài đang bị Content Decay.
+- Biểu đồ 1 (Dual-Axis Line Chart): Xu hướng GSC Clicks & Impressions (chọn lọc
+  7 ngày / 28 ngày / 90 ngày).
+- Biểu đồ 2 (Horizontal Bar Chart): Tiến độ phủ nội dung theo từng Topic Cluster.
+- Bảng Change Log ROI: Liệt kê các bài Agent đã viết mới/refresh gần đây, kèm
+  chỉ số trước/sau ở mốc 14 – 30 – 60 ngày (`POSITIVE` xanh / `NEGATIVE` đỏ).
+
+=== MÀN HÌNH 2: QUẢN LÝ DỰ ÁN (MULTI-PROJECT CRUD & SETTINGS) ===
+- Danh sách dự án dạng Card Grid: hiển thị tên, domain, trạng thái kết nối,
+  nút `Mở`, `Chỉnh sửa`, `Lưu trữ / Xóa`.
+- Form Thêm / Sửa Dự án chia 4 Tab gọn gàng:
+  + Tab 1 — Thông tin cơ bản: Tên dự án, Domain, Ngôn ngữ, Thị trường, Mô tả
+    kinh doanh, Sản phẩm chủ lực, Negative Scope, Danh sách đối thủ.
+  + Tab 2 — Kết nối API (Credentials riêng của dự án):
+    * GSC Property URL + upload file Service Account JSON (hoặc CSV fallback).
+    * GA4 Property ID.
+    * WordPress Site URL, Username, App Password, SEO Plugin (RankMath/Yoast).
+    * Nút **"Test Connection"** cho từng dịch vụ -> trả về trạng thái Xanh/Đỏ ngay.
+  + Tab 3 — Knowledge Base & Brand Voice:
+    * Khu vực kéo-thả (Drag & Drop) upload tài liệu nội bộ (`.md`, `.txt`, `.pdf`)
+      vào thư mục `knowledge_base/` riêng của dự án + nút xóa file cũ.
+    * Form chỉnh sửa `Brand Voice` (giọng văn, quy tắc xưng hô, danh sách từ cấm).
+  + Tab 4 — Xóa dự án an toàn: Yêu cầu gõ lại đúng tên domain để xác nhận xóa
+    (mặc định hỗ trợ Soft Delete / Archive trước khi xóa vĩnh viễn).
+
+=== MÀN HÌNH 3: KHÔNG GIAN CHIẾN LƯỢC (TOPICAL MAP & ROADMAP) ===
+- Bộ lọc nhanh: Theo Topic Cluster, Section (`CORE` / `OUTER`), Action Tag
+  (`NEW` / `REFRESH` / `MERGE` / `KEEP`), Sprint.
+- Chế độ xem Bảng / Cây thư mục: Hiển thị rõ bài nào là `PILLAR`, bài nào là
+  `SUPPORTING`, từ khóa chính, tổng volume, điểm ưu tiên và trạng thái hiện tại.
+- Nút thao tác trực tiếp:
+  + `Chạy quét lại Topical Map` (Module 1 - Chặng 1->6).
+  + `Duyệt Checkpoint 1 / Checkpoint 2` ngay trên giao diện.
+  + Chọn nhiều dòng -> bấm `Đẩy vào Job Queue (Tạo Brief & Viết bài)`.
+
+=== MÀN HÌNH 4: TRUNG TÂM DUYỆT BÀI (APPROVAL QUEUE - HUMAN-IN-THE-LOOP) ===
+- Danh sách các job đang ở trạng thái `AWAITING_APPROVAL` hoặc `FAILED_NEEDS_HUMAN`.
+- Giao diện duyệt chi tiết chia 2 cột (Split View):
+  + Cột trái (65% - Nội dung):
+    * Tab `Xem trước bài viết` (render Markdown/HTML đẹp, highlight rõ các thẻ
+      `[CẦN BỔ SUNG: ...]` màu vàng để người duyệt dễ thấy).
+    * Tab `So sánh Diff` (nếu là bài `REFRESH` -> so sánh bài cũ và bài mới).
+    * Tab `Meta & Schema` (xem trước Google SERP Snippet + mã JSON-LD).
+    * Tab `Internal Links & Media` (danh sách link đã chèn & kế hoạch ảnh).
+  + Cột phải (35% - Bảng QA & Hành động):
+    * Điểm tổng QA (0-100) + thanh điểm 4 trục (Fact, E-E-A-T, GEO, Brand Voice).
+    * Danh sách cảnh báo Hallucination hoặc Hard Errors (nếu có).
+    * 3 Nút hành động lớn:
+      1. **Duyệt & Đẩy WordPress (Draft)** (màu xanh — gọi Orchestrator đẩy CMS
+         và tự ghi Change Log cho Module 3).
+      2. **Yêu cầu AI sửa lại** (mở ô nhập ghi chú sửa -> đẩy ngược về Module 2).
+      3. **Từ chối / Hủy Job** (màu đỏ).
+
+=== MÀN HÌNH 5: KỸ THUẬT & CẢNH BÁO (TECH AUDIT & CONTENT DECAY) ===
+- Nút `Chạy Monitor ngay` (Module 3 - Chặng 14->18).
+- 3 Tab dữ liệu:
+  + Tab `Content Decay & Quick Wins`: Danh sách URL tụt click/vị trí kèm nút
+    1 chạm **"Tạo Job Refresh"** đẩy thẳng sang Orchestrator.
+  + Tab `Lỗi Kỹ thuật (Tech Audit)`: Lọc theo mức độ `CRITICAL / HIGH / MEDIUM`
+    (404/500, Redirect Chain, Orphan Pages, Schema lỗi, Core Web Vitals).
+  + Tab `Đối thủ mới`: Danh sách URL mới phát hiện từ sitemap đối thủ.
+
+=== MÀN HÌNH 6: BẢNG ĐIỀU KHIỂN AI ROUTER & JOB MONITOR ===
+- Phần A — **Cấu hình Dual-AI Router (Gemini vs Codex)**:
+  + Bảng liệt kê toàn bộ 11 tác vụ AI trong hệ thống (từ Chặng 2 đến Chặng 20).
+  + Mỗi dòng có Dropdown chọn Provider (**chỉ 2 lựa chọn: `gemini` hoặc `codex`**),
+    Dropdown chọn Model tương ứng, thanh trượt Temperature và nút `Lưu cấu hình`
+    (ghi thẳng vào `config/ai_routing.yaml` mà không cần mở file).
+  + Công tắc bật/tắt `Auto-Fallback (Gemini <-> Codex)` và ô chỉnh `Ngân sách ngày ($)`.
+- Phần B — **Job Monitor (Realtime)**:
+  + Danh sách các Job đang chạy/đã chạy kèm thanh trạng thái State Machine,
+    log chạy trực tiếp (stream qua SSE) và nút `Retry` nếu job gặp lỗi.
+
+--------------------------------------------------------------------------------
+3. ĐẶC TẢ FASTAPI BACKEND (`backend/src/api/`)
+--------------------------------------------------------------------------------
+Cấu trúc thư mục API:
+backend/src/api/
+├── server.py                     # FastAPI app, CORS, mount static frontend (production)
+├── deps.py                       # Dependency injection (DB session, Project loader)
+└── routes/
+    ├── projects.py               # CRUD Dự án, upload Knowledge Base, Test Connection
+    ├── dashboard.py              # API tổng hợp KPI Global & KPI từng Dự án
+    ├── strategy.py               # API đọc Topical Map, duyệt Checkpoint, tạo Job
+    ├── approvals.py              # API lấy danh sách chờ duyệt, Approve / Revise / Reject
+    ├── monitoring.py             # API đọc Tech Audit, Decay, Competitor, chạy Monitor
+    ├── ai_config.py              # API đọc/ghi config/ai_routing.yaml (chỉ Gemini/Codex)
+    └── jobs.py                   # API danh sách Job, Retry, và SSE stream tiến độ realtime
+
+Danh sách Endpoints chính (RESTful):
+- Projects:
+  + `GET    /api/projects`
+  + `POST   /api/projects`
+  + `PUT    /api/projects/{project_id}`
+  + `DELETE /api/projects/{project_id}` (Soft delete mặc định, `?hard=true` xóa hẳn)
+  + `POST   /api/projects/{project_id}/test-connection`
+  + `POST   /api/projects/{project_id}/knowledge-base/upload`
+- Dashboard:
+  + `GET    /api/dashboard/global`
+  + `GET    /api/dashboard/projects/{project_id}?range=28d`
+- Strategy & Monitoring:
+  + `GET    /api/projects/{project_id}/topical-map`
+  + `POST   /api/projects/{project_id}/strategy/run`
+  + `GET    /api/projects/{project_id}/monitoring/latest`
+  + `POST   /api/projects/{project_id}/monitoring/run`
+- Jobs & Approvals:
+  + `GET    /api/jobs?project_id={id}&status={status}`
+  + `POST   /api/jobs/create` (Tạo job NEW / REFRESH / MERGE chạy background task)
+  + `GET    /api/jobs/{job_id}/stream` (SSE đẩy tiến độ từng chặng realtime về UI)
+  + `POST   /api/approvals/{job_id}/approve`
+  + `POST   /api/approvals/{job_id}/revise`
+  + `POST   /api/approvals/{job_id}/reject`
+- AI Router Config:
+  + `GET    /api/ai-config`
+  + `PUT    /api/ai-config` (Validate chỉ nhận `gemini` hoặc `codex`)
+
+--------------------------------------------------------------------------------
+4. BẢO MẬT & VẬN HÀNH LOCAL / SERVER
+--------------------------------------------------------------------------------
+- Mã hóa Credentials: Các trường nhạy cảm của từng dự án (`wp_app_password`,
+  GSC service account JSON) lưu trong `system.db` hoặc file config riêng đều
+  không bao giờ trả về plaintext ở các API `GET` (chỉ trả về dạng masked `****1234`).
+- Chạy nhanh bằng 1 lệnh cho người dùng:
+  + Backend: `uvicorn src.api.server:app --reload --port 8000`
+  + Frontend: `npm run dev` (Vite proxy `/api` sang `localhost:8000`).
+
+--------------------------------------------------------------------------------
+5. LỘ TRÌNH BUILD MVP CHO ANTIGRAVITY (THỨ TỰ TRIỂN KHAI)
+--------------------------------------------------------------------------------
+- Bước A (FastAPI Backend & Multi-Project CRUD):
+  Dựng `server.py`, bảng `projects` trong `system.db`, các route `projects.py`,
+  `ai_config.py`, `dashboard.py` và `jobs.py` (kèm SSE). Test toàn bộ endpoint
+  qua Swagger UI (`/docs`).
+- Bước B (Frontend App Shell, Projects & AI Router UI):
+  Khởi tạo React + Vite + Tailwind + shadcn/ui. Dựng App Shell (Sidebar +
+  Project Switcher), Màn hình 2 (Thêm/Sửa/Xóa dự án + Test Connection + Upload KB)
+  và Màn hình 6 (Bảng chọn Gemini / Codex trực quan + Job Monitor).
+- Bước C (Dashboard Charts, Topical Map & Approval Queue):
+  Hoàn thiện Màn hình 1 (Biểu đồ Recharts cho Global & từng dự án), Màn hình 3
+  (Topical Map), Màn hình 4 (Split View duyệt bài + bảng điểm QA) và Màn hình 5
+  (Tech Audit & Content Decay với nút 1 chạm tạo Job Refresh).
+================================================================================

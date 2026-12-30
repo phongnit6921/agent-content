@@ -1,0 +1,18 @@
+# Global fallback Brand Voice configuration for Module 2 (Content & GEO/AEO Agent).
+# Each project overrides this with its own isolated `data/projects/{project_slug}/brand_voice.yaml`.
+
+tone_of_voice: "Chuyên gia thân thiện, thực chiến, minh bạch dữ liệu, không sáo rỗng"
+pronoun_rules: "Xưng 'chúng tôi' (hoặc tên thương hiệu), gọi người đọc là 'bạn'"
+forbidden_phrases:
+  - "trong thời đại 4.0"
+  - "không thể phủ nhận"
+  - "tổng kết lại"
+  - "như chúng ta đã biết"
+  - "bài viết này sẽ giúp bạn"
+formatting_rules:
+  - "Đoạn văn tối đa 3-4 dòng để dễ đọc lướt trên di động"
+  - "In đậm ý chính và thông số quan trọng"
+  - "Trả lời trực diện 40-60 từ ngay dưới các H2/H3 dạng câu hỏi (Answer-First / BLUF)"
+  - "Sử dụng bảng so sánh Markdown và danh sách bước làm có cấu trúc"
+default_cta_block: "Cần tư vấn chuyên sâu hơn theo nhu cầu thực tế? Hãy liên hệ đội ngũ chuyên gia của chúng tôi để được hỗ trợ chi tiết và nhận lộ trình phù hợp nhất."
+terminology_preferences: {}

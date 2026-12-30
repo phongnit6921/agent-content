@@ -1,0 +1,28 @@
+# Cấu hình Trọng số & Ngưỡng chấm điểm QA Gatekeeper (Module 4 — Chặng 19 & 20)
+weights:
+  fact_accuracy: 0.35      # Đối chiếu số liệu/thông số với 01_fact_sheet.json (chống hallucination)
+  eeat_info_gain: 0.25     # Lồng ghép information_gain_angles & góc nhìn chuyên môn độc quyền
+  geo_structure: 0.20      # Key Takeaways, Answer-First 40-60 từ, bảng/list, phủ required_entities
+  brand_voice: 0.20        # Giọng văn tự nhiên, đúng xưng hô, không máy móc/sáo rỗng
+
+thresholds:
+  pass_threshold: 80.0     # PASS: deterministic_passed == True AND overall_score >= 80 AND 0 hallucination
+  revise_threshold: 55.0   # REVISE: 55..79 hoặc có lỗi sửa được; < 55 đánh FAIL
+
+revision_guardrails:
+  max_qa_revisions: 2      # Giới hạn cứng vòng tự sửa tối đa (chống lặp vô hạn & đốt token)
+  require_zero_hallucinations_for_pass: true
+  require_deterministic_pass: true
+  block_publish_with_placeholders: true
+  block_publish_on_unverified_high_risk_claims: true
+  require_independent_judge_for_publish: false
+
+deterministic_rules:
+  max_title_len: 65
+  max_meta_desc_len: 160
+  word_count_tolerance_pct: 0.20
+  forbid_links_in_headings: true
+  require_single_h1: true
+  require_valid_heading_hierarchy: true
+  forbid_production_notes_in_html: true
+  forbid_placeholders_in_meta_or_schema: true

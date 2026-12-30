@@ -1,0 +1,292 @@
+================================================================================
+TECHNICAL SPECIFICATION & BUILD GUIDE
+MODULE 0 (SHARED INFRASTRUCTURE): CONNECTORS (API/MCP) & DUAL-AI ROUTER
+================================================================================
+Mục đích tài liệu: Đặc tả tầng hạ tầng dùng chung cho cả 4 Module (Strategy,
+Content & GEO, Technical & Data, QA & Orchestrator). Tầng này giải quyết 2 việc:
+  (1) Chuẩn hóa mọi kết nối bên ngoài (DataForSEO, GSC, GA4, WordPress, PSI,
+      Scraper, Telegram) theo chuẩn Adapter (hỗ trợ cả Direct API, MCP và Mock).
+  (2) Xây dựng bộ định tuyến AI (AI Router) CHỈ sử dụng 2 nền tảng:
+      - `gemini` (Google Gemini / Antigravity)
+      - `codex` (OpenAI Codex / OpenAI API)
+      cho phép cấu hình linh hoạt chặng nào dùng AI nào qua file YAML.
+
+--------------------------------------------------------------------------------
+1. NGUYÊN TẮC THIẾT KẾ CỐT LÕI (CRITICAL)
+--------------------------------------------------------------------------------
+1.1. Quy tắc AI Provider (STRICT 2-PROVIDER POLICY)
+- Hệ thống CHỈ hỗ trợ đúng 2 provider: `"gemini"` và `"codex"`.
+- TUYỆT ĐỐI không cài đặt hay import SDK của các hãng khác (không Anthropic,
+  không Cohere, không Ollama...). Nếu file config điền tên provider khác,
+  Pydantic Validator phải raise lỗi ngay lúc khởi động.
+- Mọi lời gọi LLM trong cả 4 module đều PHẢI đi qua `AIRouter.call(task_name, ...)`
+  thay vì gọi thẳng SDK, để đảm bảo:
+  + Tự động chọn đúng AI (`gemini` hoặc `codex`) theo file `config/ai_routing.yaml`.
+  + Ép kiểu Structured Output (trả về Pydantic Model) đồng nhất giữa 2 hãng.
+  + Tự động fallback sang AI còn lại nếu AI chính bị lỗi rate-limit/timeout (tùy chọn).
+  + Tự động ghi nhận token & chi phí vào bảng `cost_logs` của Module 4.
+
+1.2. Quy tắc Tầng Connector (API / MCP / Mock)
+- Toàn bộ kết nối ngoài nằm trong `src/clients/`, kế thừa từ `BaseConnector`.
+- Hỗ trợ 3 chế độ chạy (cấu hình trong `config/connectors.yaml`):
+  + `direct_api` (Mặc định): Gọi thẳng REST API / Official SDK (nhanh, ổn định
+    khi chạy batch hàng trăm từ khóa/URL).
+  + `mcp`: Kết nối tới MCP Server (Model Context Protocol) qua stdio/SSE nếu
+    người dùng đã dựng sẵn MCP server cho GSC, WordPress hoặc DataForSEO.
+  + `mock`: Trả về dữ liệu giả lập chuẩn schema để test end-to-end không tốn tiền.
+- Bắt buộc có **Local Disk Cache** (TTL cấu hình được) và **Exponential Backoff
+  Retry** (tự thử lại 3 lần khi gặp lỗi 429/5xx).
+
+--------------------------------------------------------------------------------
+2. CẤU TRÚC THƯ MỤC TẦNG DÙNG CHUNG
+--------------------------------------------------------------------------------
+seo_strategy_agent/
+├── config/
+│   ├── ai_routing.yaml               # [MỚI] Bảng cấu hình chặng nào dùng Gemini / Codex
+│   └── connectors.yaml               # [MỚI] Cấu hình mode (direct_api|mcp|mock) & cache TTL
+└── src/
+    └── clients/
+        ├── base.py                   # BaseConnector (Retry, Rate-limit, Disk Cache)
+        ├── ai_router.py              # [MỚI] Bộ định tuyến trung tâm (Gemini <-> Codex)
+        ├── providers/
+        │   ├── gemini_provider.py    # Adapter cho Google Gemini API (google-genai)
+        │   └── codex_provider.py     # Adapter cho OpenAI Codex API (openai)
+        ├── mcp_bridge.py             # [MỚI] MCP Client wrapper (gọi tool từ MCP Server)
+        ├── dataforseo_client.py      # Keyword Ideas, SERP Top 10, PAA, AI Overview
+        ├── gsc_client.py             # GSC API + URL Inspection + CSV Fallback
+        ├── ga4_client.py             # GA4 Data API v1 + CSV Fallback
+        ├── wordpress_client.py       # WP REST API (Draft-only guardrail, RankMath/Yoast)
+        ├── scraper_psi_client.py     # Async Sitemap Crawler, HTML Extractor, PSI API
+        └── notify_client.py          # Telegram Bot & Slack Webhook
+
+--------------------------------------------------------------------------------
+3. ĐẶC TẢ CHI TIẾT BỘ ĐỊNH TUYẾN AI (DUAL-AI ROUTER: GEMINI & CODEX)
+--------------------------------------------------------------------------------
+
+3.1. File cấu hình phân bổ AI (`config/ai_routing.yaml`)
+Người dùng chỉ cần sửa file này để quyết định chặng nào dùng `gemini`, chặng nào
+dùng `codex`. Gợi ý phân bổ mặc định tối ưu theo thế mạnh từng bên:
+
+```yaml
+# Chỉ chấp nhận provider: "gemini" hoặc "codex"
+default_fallback_enabled: true
+
+providers:
+  gemini:
+    api_key_env: "GEMINI_API_KEY"
+    default_model: "gemini-2.5-pro"
+    fast_model: "gemini-2.5-flash"
+    embedding_model: "text-embedding-004"
+  codex:
+    api_key_env: "CODEX_API_KEY"          # OpenAI / Codex API Key
+    base_url_env: "CODEX_BASE_URL"        # Tùy chọn nếu dùng endpoint riêng
+    default_model: "gpt-5-codex"          # Hoặc model Codex/OpenAI bạn đang dùng
+    fast_model: "gpt-4o-mini"
+    embedding_model: "text-embedding-3-small"
+
+# Phân bổ AI cho từng tác vụ trong 4 Module
+tasks:
+  # --- MODULE 1: STRATEGY ---
+  stage2_topical_map:
+    provider: "gemini"
+    model: "gemini-2.5-pro"
+    temperature: 0.3
+    note: "Dựng khung Topical Map ngữ nghĩa (ngữ cảnh dài)"
+  stage4_intent_classifier:
+    provider: "gemini"
+    model: "gemini-2.5-flash"
+    temperature: 0.0
+    note: "Phân loại batch Search Intent & Page Type nhanh, rẻ"
+  stage7_content_brief:
+    provider: "gemini"
+    model: "gemini-2.5-pro"
+    temperature: 0.3
+    note: "Đọc Top 5 đối thủ + Knowledge Base để xuất Content Brief"
+
+  # --- MODULE 2: CONTENT & GEO ---
+  stage9_section_writer:
+    provider: "gemini"
+    model: "gemini-2.5-pro"
+    temperature: 0.5
+    note: "Viết nội dung tiếng Việt tự nhiên, tối ưu GEO/AEO"
+  stage9_editor_polish:
+    provider: "codex"
+    model: "gpt-5-codex"
+    temperature: 0.2
+    note: "Biên tập chặt chẽ, cắt câu thừa, chuẩn hóa Markdown"
+  stage10_link_injector:
+    provider: "codex"
+    model: "gpt-5-codex"
+    temperature: 0.1
+    note: "Chèn Internal Link chính xác, không làm hỏng cấu trúc Markdown"
+  stage11_media_planner:
+    provider: "gemini"
+    model: "gemini-2.5-flash"
+    temperature: 0.4
+    note: "Lên kế hoạch vị trí ảnh, tên file SEO và Alt text"
+  stage12_meta_schema:
+    provider: "codex"
+    model: "gpt-5-codex"
+    temperature: 0.0
+    note: "Sinh JSON-LD Schema chặt cú pháp, không lỗi ngoặc"
+
+  # --- MODULE 3: TECHNICAL & DATA ---
+  stage18_executive_summary:
+    provider: "gemini"
+    model: "gemini-2.5-flash"
+    temperature: 0.2
+    note: "Tóm tắt báo cáo tuần từ số liệu GSC/Audit"
+
+  # --- MODULE 4: QA GATEKEEPER ---
+  stage20_qa_judge:
+    provider: "codex"
+    model: "gpt-5-codex"
+    temperature: 0.0
+    note: "Chấm QA độc lập (dùng AI khác với AI viết bài để tránh thiên vị)"
+
+  # --- EMBEDDINGS (Dùng cho Chặng 5 & Chặng 8 RAG) ---
+  embeddings:
+    provider: "gemini"
+    model: "text-embedding-004"
+```
+
+3.2. Logic của `src/clients/ai_router.py`
+- Khởi tạo đọc `config/ai_routing.yaml` và validate bằng Pydantic (`AIRoutingConfig`).
+- Cung cấp 2 hàm chính cho toàn bộ 4 module gọi:
+  1. `call_structured(task_name: str, system_prompt: str, user_prompt: str, response_model: Type[BaseModel], job_id: str | None = None) -> BaseModel`
+     - Tra cứu `task_name` trong `ai_routing.yaml` -> lấy `provider`, `model`, `temperature`.
+     - Gọi `GeminiProvider` (dùng `response_schema=response_model`) hoặc `CodexProvider`
+       (dùng `response_format=response_model` / JSON Schema strict mode).
+     - Nếu lỗi API/Rate-limit và `default_fallback_enabled == True`: tự động thử lại
+       bằng provider còn lại (`gemini` <-> `codex`) và ghi log cảnh báo.
+     - Tự động tính `tokens_in`, `tokens_out`, `estimated_usd` và ghi vào bảng
+       `cost_logs` trong SQLite.
+  2. `embed_texts(texts: list[str]) -> list[list[float]]`
+     - Gọi embedding của `gemini` hoặc `codex` theo cấu hình mục `embeddings`.
+
+--------------------------------------------------------------------------------
+4. ĐẶC TẢ CHI TIẾT TẦNG SHARED CONNECTORS (API & MCP)
+--------------------------------------------------------------------------------
+
+4.1. Lớp nền `BaseConnector` (`src/clients/base.py`)
+- Quản lý Disk Cache: Hash `(connector_name, method, params)` -> lưu file JSON
+  trong `data/.cache/{connector_name}/` kèm `expires_at` (TTL).
+- Quản lý Retry: Dùng `tenacity` (hoặc decorator tự viết) retry tối đa 3 lần với
+  Exponential Backoff (2s, 4s, 8s) cho lỗi `429 Too Many Requests` và `5xx`.
+- Quản lý Mode: Đọc `config/connectors.yaml` để quyết định gọi `direct_api`,
+  `mcp_bridge` hay `mock`.
+
+4.2. Chi tiết từng Connector dùng chung
+1. `DataForSEOConnector` (`dataforseo_client.py`)
+   - Dùng cho: Module 1 (Chặng 3, 4, 7).
+   - Methods chuẩn hóa:
+     + `get_keyword_ideas(seeds: list[str], location_code: int, lang: str) -> list[KeywordRecord]`
+     + `get_serp_top10(keywords: list[str], location_code: int, lang: str) -> dict[str, SERPResult]`
+       (Trả về Top 10 organic URLs + Titles + PAA questions + AI Overview text nếu có).
+   - Cache TTL khuyến nghị: Keyword Ideas = 30 ngày; SERP Top 10 = 7 ngày.
+
+2. `GSCConnector` (`gsc_client.py`)
+   - Dùng cho: Module 1 (Chặng 1, 3), Module 3 (Chặng 14, 16), Module 4 (Change Log).
+   - Xác thực: Service Account JSON (khuyên dùng cho chạy tự động) hoặc OAuth2.
+   - Fallback: Nếu chưa nối API, tự động đọc file CSV export từ GSC (`GSC_CSV_FALLBACK_PATH`).
+   - Methods chuẩn hóa:
+     + `get_search_analytics(site_url: str, start_date: str, end_date: str, dimensions: list[str]) -> list[dict]`
+     + `inspect_url(site_url: str, inspection_url: str) -> dict` (Kiểm tra trạng thái index).
+   - Cache TTL khuyến nghị: 24 giờ.
+
+3. `GA4Connector` (`ga4_client.py`)
+   - Dùng cho: Module 3 (Chặng 14).
+   - Xác thực: Service Account JSON + `GA4_PROPERTY_ID` (có fallback đọc CSV).
+   - Methods chuẩn hóa:
+     + `get_page_metrics(start_date: str, end_date: str) -> dict[str, dict]`
+       (Trả về `sessions`, `engaged_sessions`, `conversions` theo từng `pagePath`).
+
+4. `WordPressConnector` (`wordpress_client.py`)
+   - Dùng cho: Module 2 (Chặng 13), Module 4 (Cổng Approve).
+   - Xác thực: WordPress Application Password (Basic Auth qua HTTPS).
+   - Guardrail cứng: Tham số `status` mặc định là `"draft"`. Nếu truyền `"publish"`
+     mà biến môi trường `ALLOW_AUTO_PUBLISH_ON_APPROVE != "true"` -> raise `PermissionError`.
+   - Methods chuẩn hóa:
+     + `upload_media(file_path: str, alt_text: str, filename: str) -> dict` (trả về `id`, `source_url`).
+     + `upsert_post(payload: FinalArticlePayload, status: str = "draft") -> dict`
+       (Tự động map meta fields tương thích với plugin `rankmath` hoặc `yoast`).
+
+5. `ScraperAndPSIConnector` (`scraper_psi_client.py`)
+   - Dùng cho: Module 1 (Chặng 1, 7), Module 2 (Chặng 8), Module 3 (Chặng 15, 17), Module 4 (Chặng 19).
+   - Methods chuẩn hóa:
+     + `crawl_sitemap(domain: str) -> list[str]` (Hỗ trợ đệ quy sitemap index).
+     + `fetch_page_metadata(urls: list[str], concurrency: int = 5) -> list[dict]`
+       (Lấy HTTP status, redirect chain, title, h1, canonical, meta robots, internal links, JSON-LD).
+     + `extract_clean_markdown(url: str) -> str` (Trích xuất nội dung chính sạch cho Chặng 7 & 8).
+     + `get_pagespeed_cwv(url: str, strategy: str = "mobile") -> CoreWebVitalsRecord`.
+
+6. `NotifyConnector` (`notify_client.py`)
+   - Dùng cho: Module 3 (Chặng 18), Module 4 (Cổng duyệt Telegram).
+   - Methods chuẩn hóa:
+     + `send_alert(title: str, message: str, severity: str)`
+     + `send_approval_request(job: JobRecord, qa_summary: str)`
+
+4.3. Tích hợp MCP Bridge (`src/clients/mcp_bridge.py`)
+- Thiết kế gọn nhẹ bằng thư viện `mcp` (Python MCP SDK chính thức).
+- Trong `config/connectors.yaml`, mỗi connector có thể khai báo:
+  ```yaml
+  gsc:
+    mode: "direct_api"        # direct_api | mcp | mock
+    cache_ttl_hours: 24
+    mcp_server_command: "npx" # Chỉ dùng khi mode == "mcp"
+    mcp_server_args: ["-y", "@modelcontextprotocol/server-gsc"]
+  ```
+- Khi `mode == "mcp"`, connector gọi `mcp_bridge.call_tool(server_name, tool_name, args)`
+  rồi chuẩn hóa kết quả về đúng Pydantic Schema để 4 module phía trên không bị ảnh hưởng.
+
+--------------------------------------------------------------------------------
+5. GIAO DIỆN CLI KIỂM TRA HẠ TẦNG & CẤU HÌNH AI (BỔ SUNG VÀO src/main.py)
+--------------------------------------------------------------------------------
+1. `python -m src.main ai-config`
+   -> In bảng Rich hiển thị rõ toàn bộ 11 tác vụ AI trong hệ thống hiện đang được
+      gán cho `gemini` hay `codex`, model nào và temperature bao nhiêu.
+2. `python -m src.main ai-set --task stage9_section_writer --provider codex --model gpt-5-codex`
+   -> Cho phép đổi nhanh AI cho bất kỳ chặng nào ngay từ CLI (tự validate chỉ nhận
+      `gemini` hoặc `codex` và cập nhật thẳng vào `config/ai_routing.yaml`).
+3. `python -m src.main doctor`
+   -> Chạy kiểm tra sức khỏe toàn bộ kết nối: ping thử `gemini`, `codex`, DataForSEO,
+      GSC, GA4, WordPress, Telegram và in bảng trạng thái (OK / MOCK / ERROR).
+
+--------------------------------------------------------------------------------
+6. CẤU HÌNH MÔI TRƯỜNG TỔNG HỢP (.env.example)
+--------------------------------------------------------------------------------
+# === DUAL AI PROVIDERS (CHỈ GEMINI & CODEX) ===
+GEMINI_API_KEY=your_gemini_api_key
+CODEX_API_KEY=your_openai_codex_api_key
+CODEX_BASE_URL=                       # Để trống nếu dùng endpoint mặc định của OpenAI
+
+# === EXTERNAL CONNECTORS ===
+DATAFORSEO_LOGIN=
+DATAFORSEO_PASSWORD=
+GSC_CREDENTIALS_PATH=config/gsc_service_account.json
+GSC_CSV_FALLBACK_PATH=
+GA4_PROPERTY_ID=
+PSI_API_KEY=
+WP_SITE_URL=https://example.com
+WP_USERNAME=
+WP_APP_PASSWORD=
+WP_SEO_PLUGIN=rankmath                # rankmath | yoast | none
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+
+--------------------------------------------------------------------------------
+7. LỘ TRÌNH BUILD CHO ANTIGRAVITY (BUILD TRƯỚC KHI BUILD MODULE 1 -> 4)
+--------------------------------------------------------------------------------
+Hãy yêu cầu Antigravity dựng tầng dùng chung này ĐẦU TIÊN theo 3 bước:
+- Bước A (AI Router - Gemini & Codex):
+  Tạo `config/ai_routing.yaml`, `gemini_provider.py`, `codex_provider.py` và
+  `ai_router.py`. Test gọi `call_structured()` cho cả 2 provider và test lệnh
+  CLI `ai-config` / `ai-set`.
+- Bước B (BaseConnector & Mock Mode):
+  Tạo `base.py` (cache + retry), `config/connectors.yaml` và khung 6 connector
+  chạy mượt ở chế độ `mock` để cả 4 module có thể phát triển và test không cần API key.
+- Bước C (Real APIs & MCP Bridge):
+  Triển khai lần lượt code gọi API thật cho từng connector (DataForSEO, GSC,
+  WordPress, Scraper/PSI, GA4, Telegram), thêm `mcp_bridge.py` và hoàn thiện
+  lệnh `python -m src.main doctor`.
+================================================================================

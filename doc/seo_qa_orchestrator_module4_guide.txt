@@ -1,0 +1,262 @@
+================================================================================
+TECHNICAL SPECIFICATION & BUILD GUIDE
+MODULE 4: QA / GATEKEEPER & ORCHESTRATOR (CONTROL PLANE & HUMAN-IN-THE-LOOP)
+================================================================================
+Mục đích tài liệu: Đặc tả kiến trúc, State Machine, bộ luật QA độc lập (Code +
+LLM-as-a-Judge), cơ chế duyệt Human-in-the-loop và tầng điều phối trung tâm
+(Orchestrator) kết nối Module 1 (Strategy), Module 2 (Content & GEO) và Module 3
+(Technical & Data) thành một hệ thống SEO Agent khép kín, an toàn và tự phục hồi.
+
+--------------------------------------------------------------------------------
+1. TỔNG QUAN & NGUYÊN TẮC THIẾT KẾ CỐT LÕI
+--------------------------------------------------------------------------------
+1.1. Phạm vi Module 4
+Module 4 đóng vai trò Control Plane (Trục điều phối trung tâm) gồm 2 trụ cột:
+  (1) QA / Gatekeeper (Kiểm duyệt độc lập):
+      Chấm điểm độc lập bản nháp từ Module 2 bằng 2 lớp (Deterministic Code +
+      LLM-as-a-Judge) để chống bịa dữ liệu (hallucination), kiểm tra E-E-A-T,
+      GEO/AEO, Brand Voice và lỗi kỹ thuật trước khi đưa ra trước mặt con người.
+  (2) Orchestrator & Human-in-the-loop:
+      - Quản lý vòng đời mọi đầu việc qua State Machine lưu trong SQLite
+        (`orchestrator.db`) để crash-safe (tắt máy/lỗi API chạy tiếp được ngay).
+      - Chống trùng job (Deduplication), kiểm soát hạn mức chi phí (Budget Guardrail).
+      - Điều phối 2 vòng lặp: Luồng bài mới (M1 -> M2 -> QA -> Approve -> CMS -> M3)
+        và Luồng tự chữa lành bài tụt top (M3 -> M1 -> M2 -> QA -> Approve -> CMS -> M3).
+      - Quản lý cổng duyệt (Approval Gates) qua CLI và Telegram Bot (tùy chọn).
+
+1.2. Nguyên tắc kiến trúc bắt buộc (CRITICAL)
+- HUB-AND-SPOKE (TÁCH BIỆT MODULE):
+  Module 1, 2, 3 KHÔNG gọi trực tiếp nhau. Mọi trao đổi đều đi qua Orchestrator
+  bằng hợp đồng dữ liệu Pydantic/JSON.
+- ĐỘC LẬP NGỮ CẢNH KHI CHẤM QA:
+  QA Agent KHÔNG dùng chung lịch sử hội thoại với Content Agent (Module 2).
+  Nó chỉ nhận: `final_payload.json` + `ContentBrief` + `FactSheet` (Knowledge Base)
+  + `BrandVoiceConfig` để chấm khách quan.
+- CHỐNG VÒNG LẶP VÔ HẠN (MAX REVISION CAP):
+  Khi QA trả về `REVISE`, Orchestrator gọi lại Module 2 sửa đúng lỗi được chỉ ra,
+  nhưng giới hạn cứng `MAX_QA_REVISIONS = 2`. Quá 2 vòng vẫn chưa đạt -> chuyển
+  trạng thái `FAILED_NEEDS_HUMAN` để tránh đốt token.
+- AN TOÀN XUẤT BẢN (SAFE-BY-DEFAULT):
+  Mặc định khi người dùng bấm `Approve`, hệ thống chỉ đẩy bài lên WordPress ở
+  trạng thái `draft`. Chỉ cho phép đẩy `publish` nếu bật tường minh cờ cấu hình
+  và được người duyệt xác nhận riêng. Mọi thao tác kỹ thuật từ M3 chỉ tạo task,
+  không tự sửa server/robots.txt/301.
+
+--------------------------------------------------------------------------------
+2. TECH STACK & TÍCH HỢP VỚI MODULE 1, 2, 3
+--------------------------------------------------------------------------------
+- Dùng chung codebase Python 3.11+, Pydantic v2, Typer CLI, `httpx`, `sqlite3`
+  (built-in Python) và thư mục `data/{project_id}/`.
+- Thư viện bổ sung (nhẹ, không cần Redis/Celery cho bản MVP):
+  + `sqlite3` (hoặc `sqlmodel`): Lưu Job Queue, State History, Audit Log, Token Usage.
+  + `apscheduler` (tùy chọn) hoặc dùng OS Cronjob / GitHub Actions để chạy lịch.
+  + `rich`: Hiển thị bảng trạng thái Job Queue, điểm QA và diff đẹp trên CLI.
+  + `httpx`: Gọi Telegram Bot API (long-polling đơn giản cho nút bấm Approve/Reject).
+
+--------------------------------------------------------------------------------
+3. CẤU TRÚC THƯ MỤC MỞ RỘNG (BỔ SUNG VÀO DỰ ÁN HIỆN CÓ)
+--------------------------------------------------------------------------------
+seo_strategy_agent/
+├── config/
+│   └── qa_rubric.yaml                # [MỚI] Trọng số & ngưỡng điểm QA (pass/revise/fail)
+├── data/
+│   └── {project_id}/
+│       ├── orchestrator.db           # [MỚI] SQLite lưu Jobs, Approvals, AuditLog, CostLog
+│       └── 10_qa_reports/            # [MỚI] Báo cáo QA chi tiết theo từng job & vòng sửa
+│           └── {job_id}_rev{n}_qa.json
+└── src/
+    ├── models/
+    │   └── orchestrator.py           # [MỚI] Pydantic models cho QA, Job, Approval, Audit
+    ├── core/                         # [MỚI] Tầng lõi điều phối & bảo vệ hệ thống
+    │   ├── database.py               # Quản lý SQLite (tables: jobs, approvals, audit_logs, cost_logs)
+    │   ├── state_machine.py          # Định nghĩa chuyển trạng thái hợp lệ của Job
+    │   ├── guardrails.py             # Kiểm tra giới hạn chi phí/ngày & deduplication
+    │   └── orchestrator.py           # Bộ điều phối gọi Module 1, 2, 3 theo State Machine
+    ├── stages/                       # [MỚI] 2 chặng QA độc lập (đánh số 19 -> 20)
+    │   ├── stage19_qa_deterministic.py
+    │   └── stage20_qa_llm_judge.py
+    ├── approvals/                    # [MỚI] Kênh duyệt Human-in-the-loop
+    │   ├── cli_approval.py           # Duyệt trực tiếp trên terminal (Rich table)
+    │   └── telegram_approval.py      # Gửi tóm tắt & nhận lệnh /approve /reject qua Telegram
+    └── prompts/
+        └── stage20_qa_judge.txt      # [MỚI] Prompt LLM-as-a-Judge chấm Fact/EEAT/GEO/Voice
+
+--------------------------------------------------------------------------------
+4. DATA MODELS & DATABASE SCHEMA (src/models/orchestrator.py)
+--------------------------------------------------------------------------------
+
+4.1. JobStatus (Enum State Machine)
+- `QUEUED`                # Mới tạo từ Roadmap (M1) hoặc ActionTicket (M3)
+- `BRIEFING`              # Đang gọi M1 (Chặng 7) tạo ContentBrief
+- `BRIEF_READY`           # Đã có Brief hợp lệ
+- `DRAFTING`              # Đang gọi M2 (Chặng 8->13) viết/sửa bài
+- `QA_CHECKING`           # Đang chạy M4 (Chặng 19->20) chấm QA
+- `REVISION_REQUIRED`     # QA trả về REVISE -> quay lại DRAFTING (revision_count + 1)
+- `AWAITING_APPROVAL`     # QA đạt PASS -> dừng chờ người duyệt (Gate 3)
+- `APPROVED`              # Người dùng đã duyệt
+- `PUSHING_CMS`           # Đang đẩy bài lên WordPress (Draft/Publish)
+- `DEPLOYED_MONITORING`   # Đã đẩy CMS + đã ghi vào Change Log của M3
+- `REJECTED`              # Người dùng từ chối hủy job
+- `FAILED_NEEDS_HUMAN`    # Lỗi hệ thống hoặc vượt quá MAX_QA_REVISIONS
+
+4.2. JobRecord (Lưu bảng `jobs` trong SQLite)
+- job_id: str                         # VD: "job_20261219_co-xay-moka-pot"
+- project_id: str
+- source_type: Literal["ROADMAP_NEW", "M3_TICKET_REFRESH", "M3_TICKET_MERGE"]
+- node_id: str
+- target_url: str
+- slug: str
+- status: JobStatus
+- revision_count: int = 0
+- max_revisions: int = 2
+- last_qa_score: float | None = None
+- revision_notes: list[str] = []      # Danh sách lỗi QA gửi ngược lại M2
+- cms_post_id: int | None = None
+- cms_edit_url: str | None = None
+- created_at: datetime
+- updated_at: datetime
+
+4.3. QACheckResult (Output Chặng 19 & 20)
+- job_id: str
+- revision_number: int
+- deterministic_passed: bool
+- hard_errors: list[str]              # Lỗi cứng bắt buộc sửa (VD: broken link, invalid JSON-LD)
+- scores: dict                        # {fact_accuracy, eeat_info_gain, geo_structure, brand_voice} (0-100)
+- overall_score: float                # Điểm trung bình có trọng số theo qa_rubric.yaml
+- verdict: Literal["PASS", "REVISE", "FAIL"]
+- hallucination_flags: list[dict]     # [{claim_in_article, issue, kb_evidence}]
+- actionable_revision_notes: list[str]# Chỉ dẫn sửa cụ thể theo từng H2/H3 cho Module 2
+- summary_for_human: str              # Tóm tắt 3-5 dòng để người duyệt đọc nhanh
+
+4.4. AuditLog & CostLog (Lưu bảng `audit_logs` & `cost_logs`)
+- AuditLog: timestamp, job_id, actor ("SYSTEM" | "HUMAN"), action, detail_json
+- CostLog: date, job_id, module, provider, tokens_in, tokens_out, estimated_usd
+
+--------------------------------------------------------------------------------
+5. ĐẶC TẢ CHI TIẾT LOGIC QA GATEKEEPER & ORCHESTRATOR
+--------------------------------------------------------------------------------
+
+=== CHẶNG 19: QA LỚP 1 - KIỂM TRA BẰNG CODE (stage19_qa_deterministic.py) ===
+- Input: `final_payload.json` (từ M2), `ContentBrief` (từ M1).
+- Mục tiêu: Bắt toàn bộ lỗi kỹ thuật cứng với chi phí 0 token trước khi gọi LLM Judge.
+- Logic (100% Python Deterministic):
+  1. Kiểm tra Schema JSON-LD: Parse toàn bộ `json_ld_schemas`, xác nhận có đủ
+     `@context`, `@type`, và câu hỏi trong `FAQPage` khớp với nội dung HTML.
+  2. Kiểm tra Internal Link thật:
+     - Mọi link nội bộ trong bài phải nằm trong danh sách cho phép hoặc trả về
+       HTTP 200 (kiểm tra bằng HEAD request nhẹ có cache).
+     - Không có link nào nằm bên trong thẻ `<h1>`, `<h2>`, `<h3>`.
+  3. Kiểm tra On-page cơ bản:
+     - Đúng 1 thẻ `<h1>`, không nhảy cóc Heading (VD: H2 -> H4 không có H3).
+     - `seo_title` <= 65 ký tự, `meta_description` <= 160 ký tự.
+     - `word_count` nằm trong khoảng +-20% so với `target_word_count_range`.
+  4. Kiểm tra Placeholders & Từ cấm:
+     - Quét `forbidden_phrases` từ `brand_voice.yaml`.
+     - Đếm số thẻ `[CẦN BỔ SUNG: ...]` (không đánh rớt, nhưng bắt buộc đưa vào
+       `summary_for_human` để biên tập viên điền trước khi đăng).
+- Output: Danh sách `hard_errors`. Nếu có `hard_errors` nghiêm trọng (invalid schema,
+  broken link), đánh dấu `deterministic_passed = False`.
+
+=== CHẶNG 20: QA LỚP 2 - LLM-AS-A-JUDGE (stage20_qa_llm_judge.py) ===
+- Input: `final_payload.json`, `ContentBrief`, `01_fact_sheet.json`, `BrandVoiceConfig`,
+  `qa_rubric.yaml`, kết quả Chặng 19.
+- Logic (LLM Structured Output - dùng model mạnh nhất như Gemini 2.5 Pro):
+  1. Chấm điểm độc lập trên 4 trục (thang 0-100, trọng số cấu hình trong `qa_rubric.yaml`):
+     - `fact_accuracy` (35%): Đối chiếu mọi con số, giá, thông số kỹ thuật trong bài
+       với `01_fact_sheet.json`. Bất kỳ số liệu nào bịa ra -> gắn `hallucination_flags`
+       và trừ nặng điểm.
+     - `eeat_info_gain` (25%): Bài viết có thực sự lồng ghép được `information_gain_angles`
+       từ Brief hay chỉ viết lại chung chung giống đối thủ?
+     - `geo_structure` (20%): Có hộp Key Takeaways, các đoạn Answer-First (40-60 từ)
+       dưới H2/H3 câu hỏi, có bảng/list rõ ràng và phủ đủ `required_entities` không?
+     - `brand_voice` (20%): Giọng văn tự nhiên, đúng xưng hô, không mang văn phong
+       máy móc/sáo rỗng.
+  2. Ra quyết định (`verdict`):
+     - `PASS`: `deterministic_passed == True` VÀ `overall_score >= 80` VÀ
+       `len(hallucination_flags) == 0`.
+     - `REVISE`: Có `hard_errors` HOẶC `overall_score` từ 55 đến 79 HOẶC có lỗi
+       bịa số liệu nhẹ có thể sửa được. Bắt buộc sinh `actionable_revision_notes`
+       chỉ rõ vị trí H2/H3 cần sửa.
+     - `FAIL`: `overall_score < 55` hoặc bài lạc đề hoàn toàn so với Search Intent.
+- Output: `data/{project_id}/10_qa_reports/{job_id}_rev{n}_qa.json`
+
+=== BỘ ĐIỀU PHỐI TRUNG TÂM (src/core/orchestrator.py) ===
+1. Ingest & Deduplication (Nhận việc từ M1 & M3):
+   - Hàm `ingest_from_m3_tickets(ticket_file)`: Đọc `action_tickets.json` từ M3.
+     + Ticket `FIX_TECH` / `ALERT`: Không tạo content job, bắn thông báo cho dev/SEO.
+     + Ticket `REFRESH` / `MERGE`: Kiểm tra trong bảng `jobs` xem `target_url` này
+       có đang có job active (chưa hoàn thành) hoặc mới hoàn thành trong vòng 30 ngày
+       hay không. Nếu có -> bỏ qua (chống trùng). Nếu không -> tạo Job `QUEUED`.
+   - Hàm `ingest_from_m1_sprint(sprint_week)`: Đọc Roadmap từ M1, tạo Job `QUEUED`
+     cho các bài `NEW` trong sprint.
+2. Vòng lặp xử lý Job (`process_job(job_id)`):
+   - Kiểm tra `guardrails.check_daily_budget()` trước khi gọi LLM/API. Nếu vượt
+     ngân sách ngày (`MAX_DAILY_USD`) -> tạm dừng và cảnh báo.
+   - Chạy lần lượt theo State Machine:
+     + `QUEUED` -> Gọi M1 (Chặng 7) -> `BRIEF_READY`.
+     + `BRIEF_READY` hoặc `REVISION_REQUIRED` -> Gọi M2 (Chặng 8->13, chế độ
+       local chưa đẩy CMS; nếu là vòng sửa thì truyền kèm `revision_notes` vào M2)
+       -> `QA_CHECKING`.
+     + `QA_CHECKING` -> Gọi M4 (Chặng 19->20):
+       * Nếu `PASS` -> chuyển `AWAITING_APPROVAL`, gửi thông báo kèm điểm QA &
+         link file local ra CLI/Telegram.
+       * Nếu `REVISE` và `revision_count < max_revisions` -> tăng `revision_count`,
+         lưu `revision_notes`, chuyển về `REVISION_REQUIRED` để M2 sửa tự động.
+       * Nếu `FAIL` hoặc quá `max_revisions` -> chuyển `FAILED_NEEDS_HUMAN`, gửi
+         cảnh báo cho người xử lý tay.
+3. Cổng duyệt & Handoff sang Module 3 (`approve_job(job_id, mode="draft")`):
+   - Khi người dùng bấm duyệt (qua CLI hoặc Telegram):
+     + Chuyển trạng thái `APPROVED` -> `PUSHING_CMS`.
+     + Gọi M2 (`cms_wordpress.py`) đẩy bài lên WordPress (mặc định `status="draft"`).
+     + Tự động gọi M3 (`stage16_changelog_impact.py`) ghi 1 dòng vào `change_log.json`
+       (kèm baseline clicks/position hiện tại) để M3 tự động đo lại sau 14/30/60 ngày.
+     + Chuyển trạng thái `DEPLOYED_MONITORING` và ghi `AuditLog`.
+
+--------------------------------------------------------------------------------
+6. GIAO DIỆN CLI TỔNG HỢP (BỔ SUNG VÀO src/main.py)
+--------------------------------------------------------------------------------
+1. `python -m src.main orchestrate --project my_site --ingest-tickets`
+   -> Đọc ticket mới nhất từ M3, lọc trùng và nạp vào Job Queue.
+2. `python -m src.main orchestrate --project my_site --sprint 1`
+   -> Nạp các bài của Sprint 1 từ M1 vào Job Queue và chạy tự động đến cổng QA.
+3. `python -m src.main status --project my_site`
+   -> Hiển thị bảng Rich liệt kê tất cả Jobs, trạng thái, điểm QA và chi phí hôm nay.
+4. `python -m src.main review --project my_site`
+   -> Mở giao diện duyệt tương tác trên CLI cho các job đang `AWAITING_APPROVAL`
+      (xem tóm tắt QA, danh sách `[CẦN BỔ SUNG]`, chọn Approve / Reject / Edit).
+5. `python -m src.main approve --project my_site --job-id {job_id}`
+   -> Duyệt nhanh 1 job cụ thể, đẩy Draft lên WordPress và ghi Change Log cho M3.
+6. `python -m src.main bot --project my_site` (Tùy chọn)
+   -> Chạy Telegram Bot lắng nghe lệnh duyệt `/approve {job_id}` hoặc `/reject {job_id}`.
+
+--------------------------------------------------------------------------------
+7. CẤU HÌNH MÔI TRƯỜNG BỔ SUNG (.env.example)
+--------------------------------------------------------------------------------
+# QA & Orchestrator settings
+QA_PASS_THRESHOLD=80                  # Điểm tối thiểu để PASS (0-100)
+QA_REVISE_THRESHOLD=55                # Dưới mức này đánh FAIL
+MAX_QA_REVISIONS=2                    # Giới hạn vòng tự sửa tối đa
+MAX_DAILY_USD_BUDGET=10.0             # Hạn mức chi phí API tối đa mỗi ngày
+JOB_DEDUP_COOLDOWN_DAYS=30            # Không tạo lại job refresh cùng URL trong 30 ngày
+
+# Publish Safety
+DEFAULT_CMS_PUBLISH_MODE=draft        # draft (khuyên dùng) | publish
+ALLOW_AUTO_PUBLISH_ON_APPROVE=false   # Phải bật true mới cho phép đẩy publish
+
+--------------------------------------------------------------------------------
+8. LỘ TRÌNH BUILD MVP CHO ANTIGRAVITY (THỨ TỰ TRIỂN KHAI)
+--------------------------------------------------------------------------------
+Triển khai tuần tự theo 3 bước để ghép nối mượt mà 3 module đã có:
+- Bước A (Database, State Machine & Guardrails):
+  Tạo `src/models/orchestrator.py`, `src/core/database.py` (SQLite),
+  `src/core/state_machine.py` và `src/core/guardrails.py`. Test tạo job, chuyển
+  trạng thái và lọc trùng URL.
+- Bước B (QA Gatekeeper - Chặng 19 & 20):
+  Tạo `config/qa_rubric.yaml`, `stage19_qa_deterministic.py` và `stage20_qa_llm_judge.py`.
+  Chạy test chấm điểm độc lập trên 1 file `final_payload.json` sinh ra từ Module 2,
+  kiểm tra khả năng phát hiện lỗi bịa số liệu và sinh `actionable_revision_notes`.
+- Bước C (Orchestrator Loop & Approval CLI/Telegram):
+  Hoàn thiện `src/core/orchestrator.py` nối đủ luồng M3 -> M1 -> M2 -> QA ->
+  Approval -> WordPress Draft -> M3 Change Log. Hoàn thiện lệnh `status` và
+  `review` trên CLI (và `telegram_approval.py` nếu dùng Telegram).
+================================================================================

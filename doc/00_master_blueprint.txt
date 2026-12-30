@@ -1,0 +1,134 @@
+================================================================================
+MASTER SYSTEM BLUEPRINT (FILE TỔNG THỂ - ĐỌC ĐẦU TIÊN)
+HỆ THỐNG SEO AGENT TỰ CHỦ ĐA DỰ ÁN (MULTI-PROJECT, DUAL-AI, WEB DASHBOARD)
+================================================================================
+Mục đích tài liệu: Đây là "bản hiến pháp" kiến trúc của toàn bộ dự án. AI Coding
+Agent (Antigravity) BẮT BUỘC đọc và tuân thủ nghiêm ngặt các quy tắc trong file
+này trước khi triển khai từng module chi tiết từ Module 0 đến Module 5.
+
+--------------------------------------------------------------------------------
+1. TỔNG QUAN HỆ THỐNG & BẢN ĐỒ 7 FILE ĐẶC TẢ
+--------------------------------------------------------------------------------
+Hệ thống là một nền tảng SEO Agent khép kín, quản lý nhiều website độc lập
+(1 Dự án = 1 Website), có giao diện Web Dashboard trực quan và vận hành theo
+mô hình Hub-and-Spoke (Trục trung tâm).
+
+Thứ tự đọc và triển khai các file đặc tả trong repo:
+  [0] 00_master_blueprint.txt                      -> Bản tổng thể & luật chung (File này)
+  [1] seo_shared_connectors_ai_router_guide.txt    -> Module 0: Connectors (API/MCP) & Dual-AI Router
+  [2] seo_strategy_agent_module1_guide.txt         -> Module 1: Strategy, Topical Map, SERP & Brief
+  [3] seo_content_geo_agent_module2_guide.txt      -> Module 2: Content Production, GEO/AEO & Draft CMS
+  [4] seo_technical_data_agent_module3_guide.txt   -> Module 3: Tech Audit, GSC/GA4, Decay & Alerting
+  [5] seo_qa_orchestrator_module4_guide.txt        -> Module 4: QA Gatekeeper, State Machine & Orchestrator
+  [6] seo_web_dashboard_ui_module5_guide.txt       -> Module 5: Multi-Project Manager, FastAPI & React UI
+
+--------------------------------------------------------------------------------
+2. 5 QUY TẮC KIẾN TRÚC BẮT BUỘC (NON-NEGOTIABLE RULES)
+--------------------------------------------------------------------------------
+1. CÔ LẬP ĐA DỰ ÁN (STRICT MULTI-PROJECT ISOLATION):
+   - Mọi bảng trong Database, mọi API endpoint, mọi file artifact và mọi Job đều
+     PHẢI gắn chặt với `project_id`.
+   - Dữ liệu mỗi website nằm tách biệt trong `data/projects/{project_slug}/`.
+   - Credentials riêng của từng website (GSC, GA4, WordPress URL/App Password)
+     và Knowledge Base được lưu riêng theo từng dự án, tuyệt đối không dùng chung
+     lẫn lộn giữa các website.
+
+2. CHÍNH SÁCH 2 AI DUY NHẤT (STRICT DUAL-AI POLICY):
+   - Toàn bộ hệ thống CHỈ sử dụng đúng 2 nhà cung cấp AI: `gemini` (Google Gemini /
+     Antigravity) và `codex` (OpenAI Codex / OpenAI API).
+   - TUYỆT ĐỐI không import hay cài đặt SDK của hãng AI thứ 3.
+   - Mọi tác vụ AI phải gọi qua `AIRouter` (Module 0) và tuân theo bảng phân bổ
+     tại `config/ai_routing.yaml` (có thể chỉnh trực quan trên Web UI ở Module 5).
+
+3. TÁCH BIỆT CODE & LLM (DETERMINISTIC FIRST):
+   - Dùng Python thuần cho: Crawl sitemap, kéo API, lọc trùng từ khóa, SERP Overlap
+     Clustering, Cosine Similarity, tính Priority Score, đếm từ/check link/validate
+     JSON-LD, tính Content Decay.
+   - Chỉ dùng LLM (Structured Output / Pydantic) cho: Dựng khung ngữ nghĩa, đọc hiểu
+     Intent, viết bài/GEO, biên tập, tóm tắt báo cáo và chấm QA độc lập.
+
+4. AN TOÀN & HUMAN-IN-THE-LOOP (SAFE-BY-DEFAULT):
+   - Không bao giờ tự động `publish` bài viết nếu người dùng chưa duyệt. Mặc định
+     đẩy WordPress ở trạng thái `draft`.
+   - Module 3 (Technical & Data) hoạt động ở chế độ chỉ đọc (`read-only`), không
+     tự ý sửa `robots.txt`, `canonical` hay tạo redirect 301 hàng loạt.
+   - Giới hạn cứng vòng tự sửa QA (`MAX_QA_REVISIONS = 2`) và ngân sách ngày
+     (`MAX_DAILY_USD_BUDGET`) để chống đốt token.
+
+5. HỖ TRỢ MOCK MODE XUYÊN SUỐT:
+   - Toàn bộ các Connector (DataForSEO, GSC, GA4, WordPress, PSI, Telegram) phải
+     chạy được ở chế độ `mock` để test thông suốt từ Module 0 đến Module 5 mà
+     chưa cần nạp đủ API key thật.
+
+--------------------------------------------------------------------------------
+3. TECH STACK TỔNG THỂ (MONOREPO)
+--------------------------------------------------------------------------------
+- Backend & Agent Core (`/backend`):
+  + Python 3.11+, FastAPI, Uvicorn, Pydantic v2, Typer (CLI).
+  + Database: SQLite (`data/system.db` cho danh sách Projects, Jobs, AuditLog,
+    CostLog, AI Routing; dễ nâng lên PostgreSQL qua SQLAlchemy).
+  + Async HTTP & Scraping: `httpx`, `beautifulsoup4`, `lxml`, `networkx`.
+  + Realtime Updates: Server-Sent Events (SSE) hoặc WebSocket từ FastAPI đẩy
+    tiến độ Job về Frontend.
+- Frontend Web Dashboard (`/frontend`):
+  + React 18+ (Vite + TypeScript), Tailwind CSS, shadcn/ui, Lucide Icons.
+  + Biểu đồ: Recharts (GSC trend, AI cost breakdown, Topical Map progress).
+  + State & Data Fetching: TanStack Query (React Query).
+
+--------------------------------------------------------------------------------
+4. CẤU TRÚC MONOREPO CHUẨN
+--------------------------------------------------------------------------------
+seo_agent_platform/
+├── .env.example
+├── README.md
+├── config/
+│   ├── ai_routing.yaml               # Cấu hình mặc định chặng nào dùng Gemini / Codex
+│   ├── connectors.yaml               # Cấu hình mode (direct_api | mcp | mock)
+│   └── qa_rubric.yaml                # Trọng số chấm điểm QA
+├── data/
+│   ├── system.db                     # SQLite trung tâm (Projects, Jobs, Costs, Logs)
+│   ├── .cache/                       # Disk cache cho SERP/API dùng chung
+│   └── projects/                     # Thư mục cô lập cho từng website
+│       └── {project_slug}/
+│           ├── source_context.yaml   # Hồ sơ kinh doanh của website này
+│           ├── brand_voice.yaml      # Giọng văn riêng của website này
+│           ├── knowledge_base/       # Tài liệu nội bộ (.md, .txt, .pdf) của website
+│           ├── 01_inventory.json     # Output M1 (Chặng 1 -> 7)
+│           ├── 02_topical_map_draft.json
+│           ├── ...
+│           ├── 07_briefs/
+│           ├── 08_articles/          # Output M2 (Chặng 8 -> 13)
+│           ├── 09_monitoring/        # Output M3 (Chặng 14 -> 18)
+│           └── 10_qa_reports/        # Output M4 (Chặng 19 -> 20)
+├── backend/
+│   ├── pyproject.toml
+│   └── src/
+│       ├── main.py                   # CLI entrypoint (Typer)
+│       ├── api/                      # [Module 5] FastAPI Routers & SSE
+│       ├── clients/                  # [Module 0] Shared Connectors + Dual-AI Router
+│       ├── models/                   # Pydantic Schemas dùng chung
+│       ├── core/                     # [Module 4] DB, State Machine, Guardrails, Orchestrator
+│       ├── stages/                   # [Module 1->4] 20 chặng nghiệp vụ độc lập
+│       ├── prompts/                  # Toàn bộ prompt tách riêng
+│       └── utils/                    # Cache, text normalization, exporters
+└── frontend/                         # [Module 5] React + Vite + Tailwind Dashboard
+    ├── package.json
+    └── src/
+
+--------------------------------------------------------------------------------
+5. LỘ TRÌNH BUILD TỪNG PHASE TRONG ANTIGRAVITY
+--------------------------------------------------------------------------------
+Để đảm bảo hệ thống luôn chạy được sau mỗi bước (incremental build), hãy triển
+khai theo đúng 6 Phase sau:
+- Phase 1 (Module 0): Dựng Monorepo, `system.db`, `AIRouter` (Gemini & Codex) và
+  6 Shared Connectors ở chế độ `mock` + `direct_api`.
+- Phase 2 (Module 1): Dựng Strategy Agent (Chặng 1 -> 7) hỗ trợ tham số `--project`.
+- Phase 3 (Module 2): Dựng Content & GEO Agent (Chặng 8 -> 13) đọc đúng Knowledge
+  Base và Brand Voice của từng `project_id`.
+- Phase 4 (Module 3): Dựng Technical & Data Agent (Chặng 14 -> 18) xuất ticket
+  và báo cáo theo từng `project_id`.
+- Phase 5 (Module 4): Dựng QA Gatekeeper (Chặng 19 -> 20) và Orchestrator State
+  Machine điều phối khép kín M3 -> M1 -> M2 -> QA -> Approve -> CMS -> M3.
+- Phase 6 (Module 5): Dựng FastAPI Backend bọc quanh Orchestrator + React Web
+  Dashboard (Multi-Project CRUD, 6 màn hình UX/UI và biểu đồ theo dõi chỉ số).
+================================================================================

@@ -1,0 +1,42 @@
+# Cấu hình chế độ chạy (direct_api | mcp) và Cache TTL cho 6 Shared Connectors
+retry:
+  max_attempts: 3
+  backoff_base_seconds: 2.0
+
+connectors:
+  dataforseo:
+    mode: "direct_api"                # direct_api | mcp
+    cache_ttl_hours: 168              # SERP Top 10 mặc định 7 ngày
+    keyword_ideas_cache_ttl_hours: 720 # Keyword Ideas mặc định 30 ngày
+    mcp_server_command: "npx"
+    mcp_server_args: ["-y", "@modelcontextprotocol/server-dataforseo"]
+
+  gsc:
+    mode: "direct_api"                # direct_api | mcp
+    cache_ttl_hours: 24
+    mcp_server_command: "npx"
+    mcp_server_args: ["-y", "@modelcontextprotocol/server-gsc"]
+
+  ga4:
+    mode: "direct_api"                # direct_api | mcp
+    cache_ttl_hours: 24
+    mcp_server_command: "npx"
+    mcp_server_args: ["-y", "@modelcontextprotocol/server-ga4"]
+
+  wordpress:
+    mode: "direct_api"                # direct_api | mcp
+    cache_ttl_hours: 0                # Write/publish operations không cache
+    default_status: "draft"           # Safe-by-default guardrail
+    seo_plugin: "rankmath"            # rankmath | yoast | none
+    mcp_server_command: "npx"
+    mcp_server_args: ["-y", "@modelcontextprotocol/server-wordpress"]
+
+  scraper_psi:
+    mode: "direct_api"                # direct_api | mcp
+    cache_ttl_hours: 24
+    concurrency: 5
+    timeout_seconds: 20
+
+  notify:
+    mode: "direct_api"                # direct_api | mcp
+    cache_ttl_hours: 0

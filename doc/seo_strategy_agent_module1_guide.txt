@@ -1,0 +1,379 @@
+================================================================================
+TECHNICAL SPECIFICATION & BUILD GUIDE
+MODULE 1: SEO STRATEGY AGENT (RESEARCH, TOPICAL MAP, CLUSTERING & BRIEFING)
+================================================================================
+Mục đích tài liệu: Đặc tả kiến trúc, luồng dữ liệu, schema và logic triển khai
+cho Module 1 của hệ thống SEO Agent. Tài liệu này được thiết kế để AI Coding
+Agent (Antigravity) có thể đọc và xây dựng mã nguồn hoàn chỉnh theo từng bước.
+
+--------------------------------------------------------------------------------
+1. TỔNG QUAN & NGUYÊN TẮC THIẾT KẾ CỐT LÕI
+--------------------------------------------------------------------------------
+1.1. Phạm vi Module 1
+Module 1 (Strategy Agent) chịu trách nhiệm biến thông tin doanh nghiệp và dữ liệu
+thị trường thành:
+  (1) Bản đồ chủ đề hoàn chỉnh (Topical Map) có cấu trúc Pillar - Supporting.
+  (2) Bảng kế hoạch hành động (Roadmap) đã chống ăn thịt từ khóa (Cannibalization)
+      và có sơ đồ Internal Link.
+  (3) Bộ Content Brief chuẩn hóa (JSON + Markdown) cho từng bài viết sắp sản xuất.
+
+1.2. Nguyên tắc kiến trúc bắt buộc (CRITICAL)
+- TÁCH BIỆT CODE VÀ LLM:
+  + Dùng Python Script (deterministic) cho: Crawl sitemap, kéo API GSC/SERP,
+    làm sạch/lọc trùng từ khóa, tính toán SERP Overlap Clustering, tính Cosine
+    Similarity phát hiện Cannibalization, tính Priority Score.
+  + Dùng LLM (structured output / JSON mode) cho: Dựng khung Topical Map ngữ
+    nghĩa, phân loại Search Intent/Page Type từ dữ liệu SERP, phân tích đối thủ
+    và sinh Content Brief (Table Stakes + Information Gain).
+- HAI NHỊP VẬN HÀNH:
+  + Pipeline A (Chặng 1 -> 6): Chạy theo chu kỳ (quý/dự án mới) để ra Roadmap.
+  + Pipeline B (Chặng 7): Chạy cuốn chiếu theo tuần cho từng nhóm bài sắp viết
+    (on-demand) để dữ liệu SERP luôn mới và tiết kiệm chi phí API/Token.
+- HUMAN-IN-THE-LOOP (2 CHECKPOINTS):
+  + Checkpoint 1 (Sau Chặng 2): Dừng lại xuất file duyệt khung Topical Map.
+  + Checkpoint 2 (Sau Chặng 6): Dừng lại xuất file duyệt Roadmap & lệnh MERGE/301.
+  Hệ thống lưu trạng thái (state) vào ổ cứng (JSON/SQLite) để có thể resume
+  (chạy tiếp) từ bất kỳ chặng nào mà không phải gọi lại API cũ.
+
+--------------------------------------------------------------------------------
+2. TECH STACK ĐỀ XUẤT
+--------------------------------------------------------------------------------
+- Ngôn ngữ: Python 3.11+
+- Quản lý dữ liệu & Schema: Pydantic v2 (ép kiểu chặt chẽ cho cả API & LLM).
+- Lưu trữ cục bộ (MVP): SQLite (hoặc JSON/CSV theo từng stage trong thư mục /data)
+  để dễ inspect, sửa tay tại các Checkpoint và resume.
+- LLM Client: Hỗ trợ cấu hình linh hoạt (Gemini API / OpenAI / Anthropic) qua
+  một lớp Wrapper thống nhất có Structured Outputs (JSON Schema) và retry.
+- Embedding Model: text-embedding-3-small hoặc Gemini text-embedding-004 (dùng
+  cho bước so khớp ngữ nghĩa URL cũ vs Nhóm từ khóa mới).
+- External APIs (viết theo chuẩn Interface/Adapter để dễ đổi nhà cung cấp):
+  + Keyword & SERP API: DataForSEO (khuyên dùng vì rẻ, đủ Keyword + SERP Top 10
+    + PAA + AI Overview) hoặc Serper.dev + Semrush/Ahrefs CSV import fallback.
+  + Google Search Console: Google Search Console API (service account / OAuth)
+    + hỗ trợ fallback đọc file CSV export từ GSC nếu chưa cấu hình API.
+  + Web Scraper (Chặng 7): Crawl4AI / Firecrawl / Jina Reader / BeautifulSoup+httpx.
+- CLI Framework: Typer hoặc Click (để chạy từng chặng hoặc chạy cả pipeline).
+
+--------------------------------------------------------------------------------
+3. CẤU TRÚC THƯ MỤC DỰ ÁN (PROJECT STRUCTURE)
+--------------------------------------------------------------------------------
+seo_strategy_agent/
+├── .env.example                  # API keys & cấu hình môi trường
+├── pyproject.toml                # Dependencies (pydantic, httpx, typer, networkx, numpy...)
+├── README.md                     # Hướng dẫn chạy CLI
+├── config/
+│   └── source_context.yaml       # Hồ sơ doanh nghiệp đầu vào (người dùng điền)
+├── data/                         # Lưu trữ state & artifact theo từng project_id
+│   └── {project_id}/
+│       ├── 01_inventory.json
+│       ├── 02_topical_map_draft.json     # [CHECKPOINT 1 - Có thể sửa tay]
+│       ├── 03_master_keywords.json
+│       ├── 04_keyword_groups.json
+│       ├── 05_topical_map_merged.json
+│       ├── 06_roadmap_and_links.json     # [CHECKPOINT 2 - Có thể sửa tay]
+│       ├── 06_roadmap_export.csv         # Xuất CSV/Excel cho người duyệt dễ xem
+│       └── 07_briefs/
+│           └── {slug}_brief.json
+│           └── {slug}_brief.md
+└── src/
+    ├── main.py                   # CLI entrypoint (run-stage, resume, brief)
+    ├── config.py                 # Load .env và settings
+    ├── models/                   # Pydantic Data Models
+    │   ├── context.py
+    │   ├── inventory.py
+    │   ├── topical_map.py
+    │   ├── keywords.py
+    │   ├── roadmap.py
+    │   └── brief.py
+    ├── clients/                  # External API Adapters (có caching & retry)
+    │   ├── llm_client.py
+    │   ├── embedding_client.py
+    │   ├── serp_client.py        # DataForSEO / Serper adapter
+    │   ├── gsc_client.py         # GSC API + CSV fallback
+    │   └── scraper_client.py     # Sitemap crawler & Page content extractor
+    ├── stages/                   # Logic 7 chặng độc lập
+    │   ├── stage1_inventory.py
+    │   ├── stage2_topical_map.py
+    │   ├── stage3_keyword_research.py
+    │   ├── stage4_serp_clustering.py
+    │   ├── stage5_merge_cannibalization.py
+    │   ├── stage6_links_roadmap.py
+    │   └── stage7_content_brief.py
+    ├── prompts/                  # System & User prompts tách riêng (dạng .txt/.jinja2)
+    │   ├── stage2_topical_map.txt
+    │   ├── stage4_intent_classifier.txt
+    │   └── stage7_content_brief.txt
+    └── utils/
+        ├── cache.py              # Local disk cache cho SERP/API tránh tốn tiền gọi lại
+        ├── text_norm.py          # Chuẩn hóa tiếng Việt, slugify, deduplicate
+        └── exporters.py          # Xuất JSON -> CSV / Markdown
+
+--------------------------------------------------------------------------------
+4. DATA MODELS (PYDANTIC SCHEMAS CỐT LÕI)
+--------------------------------------------------------------------------------
+Agent coding cần định nghĩa các schema sau trong thư mục src/models/:
+
+4.1. SourceContext (Đầu vào từ config/source_context.yaml)
+- domain: str (VD: "https://example.com")
+- language: str (VD: "vi")
+- location_code: int / str (VD: 2704 cho Vietnam)
+- business_description: str
+- core_products_services: list[str]
+- target_audience: str
+- usp_and_proofs: list[str]           # Dùng cho Information Gain ở Chặng 7
+- negative_scope: list[str]           # Chủ đề/từ khóa TUYỆT ĐỐI KHÔNG làm
+- competitor_domains: list[str]       # 2-3 đối thủ benchmark
+- knowledge_base_paths: list[str]     # Đường dẫn thư mục tài liệu nội bộ (.md/.txt)
+
+4.2. InventoryURL (Output Chặng 1)
+- url: str
+- slug: str
+- title: str | None
+- h1: str | None
+- gsc_clicks_12m: int = 0
+- gsc_impressions_12m: int = 0
+- gsc_avg_position: float | None = None
+- top_gsc_queries: list[dict]         # [{query, clicks, impressions, position}]
+
+4.3. TopicalCluster & DraftNode (Output Chặng 2)
+- cluster_id: str
+- cluster_name: str
+- section: Literal["CORE", "OUTER"]
+- pillar_type: Literal["COMMERCIAL_PILLAR", "GUIDE_PILLAR"]
+- pillar_topic: str
+- seed_keywords: list[str]
+- planned_subtopics: list[str]        # Các bài vệ tinh dự kiến (bao gồm cả zero-volume)
+
+4.4. KeywordRecord (Output Chặng 3)
+- keyword: str
+- normalized_keyword: str
+- source: Literal["API", "AUTOCOMPLETE", "PAA", "GSC", "SEED"]
+- search_volume: int = 0
+- keyword_difficulty: float | None = None
+- cpc: float | None = None
+- serp_top10_urls: list[str] = []     # Được điền ở đầu Chặng 4
+
+4.5. KeywordGroup (Output Chặng 4 - ĐẠI DIỆN CHO ĐÚNG 1 URL)
+- group_id: str
+- main_keyword: str
+- secondary_keywords: list[str]
+- total_search_volume: int
+- avg_kd: float | None
+- search_intent: Literal["INFORMATIONAL", "COMMERCIAL", "TRANSACTIONAL", "NAVIGATIONAL"]
+- page_type: Literal["BLOG_GUIDE", "COMPARISON", "CATEGORY_PAGE", "SERVICE_PRODUCT_PAGE", "TOOL_CALCULATOR"]
+- representative_serp_urls: list[str] # Top 10 URL của main_keyword
+
+4.6. RoadmapNode (Output Chặng 5 & 6)
+- node_id: str
+- cluster_id: str
+- role: Literal["PILLAR", "SUPPORTING"]
+- section: Literal["CORE", "OUTER"]
+- is_zero_volume_authority: bool = False
+- keyword_group_id: str | None
+- main_keyword: str
+- secondary_keywords: list[str]
+- target_url: str                     # URL cũ (nếu REFRESH/KEEP) hoặc đề xuất slug mới
+- action_tag: Literal["NEW", "REFRESH", "MERGE", "KEEP"]
+- cannibal_urls: list[str] = []       # Danh sách URL trùng cần 301 nếu action_tag == "MERGE"
+- internal_links_out: list[dict]      # [{target_node_id, target_url, anchor_texts: list[str]}]
+- internal_links_in: list[str]        # Danh sách node_id sẽ trỏ về bài này
+- priority_score: float               # Thang 0 - 100
+- sprint_week: int | None = None
+
+4.7. ContentBrief (Output Chặng 7)
+- node_id: str
+- target_url: str
+- action_tag: str
+- page_type: str
+- search_intent: str
+- main_keyword: str
+- secondary_keywords: list[str]
+- recommended_title_options: list[str]
+- recommended_meta_description: str
+- target_word_count_range: tuple[int, int]
+- heading_outline: list[dict]         # [{level: "H2"|"H3", text, key_points: list[str]}]
+- required_entities: list[str]        # Table Stakes entities
+- paa_questions_to_answer: list[str]
+- ai_overview_insights: str | None    # Tóm tắt góc nhìn AI Overview nếu có
+- information_gain_angles: list[str]  # Điểm khác biệt lấy từ Knowledge Base / USP
+- kb_references: list[str]            # Trích dẫn tài liệu nội bộ cần dùng
+- schema_markup_types: list[str]      # VD: ["Article", "FAQPage"]
+- internal_links_to_insert: list[dict]
+
+--------------------------------------------------------------------------------
+5. ĐẶC TẢ CHI TIẾT LOGIC 7 CHẶNG (STAGE-BY-STAGE SPECIFICATION)
+--------------------------------------------------------------------------------
+
+=== CHẶNG 1: NẠP BỐI CẢNH & KIỂM KÊ HIỆN TRẠNG (stage1_inventory.py) ===
+- Input: config/source_context.yaml, GSC credentials (hoặc CSV).
+- Logic (100% Python Code):
+  1. Validate source_context.yaml bằng Pydantic.
+  2. Crawl sitemap.xml (hỗ trợ sitemap index đệ quy) của domain chính -> lấy toàn bộ URL.
+  3. Gửi request bất đồng bộ (httpx + asyncio, giới hạn concurrency=5) lấy <title> và <h1>
+     của từng URL (bỏ qua file ảnh/PDF).
+  4. Kéo dữ liệu GSC 12 tháng gần nhất theo cặp (page, query), tổng hợp clicks,
+     impressions, avg_position và top 10 queries cho từng URL.
+  5. Crawl sitemap của competitor_domains để lưu danh sách URL/slug tham khảo.
+- Output: data/{project_id}/01_inventory.json
+
+=== CHẶNG 2: DỰNG KHUNG TOPICAL MAP SƠ BỘ - TOP-DOWN (stage2_topical_map.py) ===
+- Input: SourceContext, danh sách cấu trúc đối thủ (rút gọn).
+- Logic (LLM Structured Output):
+  1. Gửi prompt kèm SourceContext (đặc biệt nhấn mạnh core_products_services và
+     negative_scope) yêu cầu LLM xác định:
+     - Central Entity & Central Search Intent.
+     - Phân chia Core Section (gắn doanh thu) và Outer Section (nuôi Authority).
+     - Liệt kê các Topic Cluster, định danh rõ COMMERCIAL_PILLAR hay GUIDE_PILLAR.
+     - Sinh 5-10 seed_keywords cho mỗi cluster và danh sách planned_subtopics
+       (bao gồm cả các câu hỏi nền tảng quan trọng dù có thể ít lượt tìm).
+- Output: data/{project_id}/02_topical_map_draft.json
+- >>> CHECKPOINT 1 (HUMAN-IN-THE-LOOP) <<<:
+  CLI in ra bảng tóm tắt các Cluster và dừng tiến trình với thông báo:
+  "Vui lòng kiểm tra và chỉnh sửa 02_topical_map_draft.json (nếu cần), sau đó
+   chạy lệnh: python -m src.main run --from-stage 3"
+
+=== CHẶNG 3: THU THẬP & LÀM SẠCH BỘ TỪ KHÓA - BOTTOM-UP (stage3_keyword_research.py) ===
+- Input: 02_topical_map_draft.json, 01_inventory.json (dữ liệu GSC queries).
+- Logic (100% Python Code + API):
+  1. Gom toàn bộ seed_keywords từ Chặng 2.
+  2. Gọi Keyword API (DataForSEO Keyword Ideas / Related Keywords) với cache cục bộ.
+  3. Bổ sung thêm các truy vấn từ GSC (trong 01_inventory.json) có impressions >= 50
+     để không bỏ sót nhu cầu thực tế đang có trên site.
+  4. Làm sạch (Cleaning):
+     - Chuẩn hóa lowercase, xóa khoảng trắng thừa, chuẩn hóa Unicode (NFC cho tiếng Việt).
+     - Deduplicate theo normalized_keyword.
+     - Lọc bỏ từ khóa chứa bất kỳ chuỗi nào trong negative_scope (dùng regex/substring).
+- Output: data/{project_id}/03_master_keywords.json
+
+=== CHẶNG 4: GOM NHÓM TỪ KHÓA THEO SERP OVERLAP (stage4_serp_clustering.py) ===
+- Input: 03_master_keywords.json
+- Logic (Python Graph Algorithm + LLM Classification):
+  1. Gọi SERP API lấy danh sách Top 10 organic URL cho từng từ khóa trong Master List
+     (chỉ lấy URL, chuẩn hóa bỏ utm/fragment, dùng cache cục bộ để không gọi trùng).
+  2. Thuật toán SERP Overlap Clustering (dùng thư viện `networkx`):
+     - Mỗi từ khóa là 1 đỉnh (node) trong đồ thị.
+     - Với mỗi cặp từ khóa (kw_a, kw_b), tính số URL trùng nhau trong Top 10:
+       overlap_count = len(set(serp_a) & set(serp_b))
+     - Nếu overlap_count >= THRESHOLD (mặc định = 3, có thể cấu hình trong .env),
+       nối 1 cạnh (edge) giữa kw_a và kw_b.
+     - Tìm các thành phần liên thông (Connected Components) hoặc chạy thuật toán
+       Louvain / Community Detection để tránh hiệu ứng "chuỗi dài" (chaining effect).
+     - Mỗi cụm sinh ra chính là 1 KeywordGroup (= 1 URL duy nhất).
+  3. Chọn Main Keyword (Python): Trong mỗi nhóm, chọn từ khóa có search_volume
+     cao nhất (nếu bằng nhau thì chọn từ khóa ngắn/rõ nghĩa nhất).
+  4. Phân loại Intent & Page Type (LLM batch): Gửi batch 20 nhóm/lần gồm
+     (main_keyword + Top 5 Title/URL trên SERP) cho LLM để gán chính xác
+     `search_intent` và `page_type`.
+- Output: data/{project_id}/04_keyword_groups.json
+
+=== CHẶNG 5: HỢP NHẤT TOPICAL MAP & RÀ SOÁT CANNIBALIZATION (stage5_merge_cannibalization.py) ===
+- Input: 02_topical_map_draft.json, 04_keyword_groups.json, 01_inventory.json
+- Logic (Embeddings + Cosine Similarity + Rule Engine):
+  1. Tạo vector embedding cho:
+     - Tên các Cluster & planned_subtopics (Chặng 2).
+     - Main keyword + secondary keywords của từng KeywordGroup (Chặng 4).
+     - Title + H1 + top_gsc_queries của từng URL hiện có (Chặng 1).
+  2. Map KeywordGroup vào Cluster: Gán mỗi KeywordGroup vào Cluster có độ tương đồng
+     ngữ nghĩa cao nhất. Xác định node nào là PILLAR (nhóm có volume lớn nhất & ý định
+     bao quát nhất trong cluster) và các node còn lại là SUPPORTING.
+  3. Giữ lại Zero-Volume Authority: Các planned_subtopics ở Chặng 2 không khớp với
+     bất kỳ KeywordGroup nào (cosine < 0.72) vẫn được giữ lại thành node mới với
+     `is_zero_volume_authority = True`, `action_tag = "NEW"`.
+  4. Phát hiện Cannibalization & Gán Action Tag (Rule Engine):
+     So khớp từng node với danh sách URL hiện có trong 01_inventory.json (dựa trên
+     embedding similarity >= 0.80 HOẶC URL đó đang có GSC impressions cho main_keyword):
+     - Không khớp URL nào -> action_tag = "NEW"
+     - Khớp >= 2 URL -> action_tag = "MERGE" (chọn URL có GSC clicks cao nhất làm
+       target_url, các URL còn lại đưa vào `cannibal_urls` để làm 301 redirect).
+     - Khớp đúng 1 URL:
+       + Nếu avg_position <= 3 và clicks ổn định -> action_tag = "KEEP"
+       + Ngược lại (vị trí > 3 hoặc nội dung mỏng) -> action_tag = "REFRESH"
+- Output: data/{project_id}/05_topical_map_merged.json
+
+=== CHẶNG 6: MA TRẬN INTERNAL LINK & XẾP THỨ TỰ ƯU TIÊN (stage6_links_roadmap.py) ===
+- Input: 05_topical_map_merged.json
+- Logic (100% Python Code):
+  1. Thiết kế Internal Link theo từng Cluster:
+     - Pillar -> trỏ link tới TẤT CẢ các bài Supporting trong cùng cluster.
+     - Mỗi bài Supporting -> BẮT BUỘC trỏ link ngược về Pillar của cluster đó.
+     - Liên kết ngang: Mỗi bài Supporting trỏ tới 2-3 bài Supporting khác cùng cluster
+       có Cosine Similarity cao nhất.
+     - Anchor text gợi ý: lấy đa dạng từ main_keyword và 2 secondary_keywords của trang đích.
+  2. Tính Priority Score (thang 0 - 100):
+     Công thức đề xuất (có thể chỉnh trọng số trong config):
+     - Section Weight (35%): CORE = 100, OUTER = 40.
+     - Quick Win Weight (30%): REFRESH/MERGE có vị trí GSC từ 4..15 = 100;
+       NEW hoặc vị trí > 15 = 50; KEEP = 0.
+     - Opportunity Weight (35%): Chuẩn hóa theo tỷ lệ (log(total_volume + 1) / (avg_kd + 10)).
+  3. Xếp lịch cuốn chiếu (Sprint Planning):
+     Sắp xếp ưu tiên hoàn thiện trọn vẹn từng Cluster có điểm trung bình cao nhất
+     (Pillar làm trước hoặc song song nhóm Supporting cốt lõi) rồi mới sang Cluster tiếp theo.
+- Output:
+  + data/{project_id}/06_roadmap_and_links.json
+  + data/{project_id}/06_roadmap_export.csv (dễ mở bằng Excel/Google Sheets).
+- >>> CHECKPOINT 2 (HUMAN-IN-THE-LOOP) <<<:
+  CLI dừng lại, in báo cáo tổng số bài NEW / REFRESH / MERGE / KEEP, liệt kê riêng
+  các URL có lệnh MERGE để người duyệt kiểm tra trước khi chuyển sang sản xuất.
+
+=== CHẶNG 7: PHÂN TÍCH SERP SÂU & XUẤT CONTENT BRIEF (stage7_content_brief.py) ===
+- Chế độ chạy: Chạy theo demand (VD: truyền vào `--node-id` hoặc `--sprint 1`).
+- Input: 06_roadmap_and_links.json (node mục tiêu), SourceContext, Knowledge Base files.
+- Logic (Scraper + RAG/Context + LLM Structured Output):
+  1. Gọi SERP API mới nhất cho `main_keyword` -> lấy Top 5 organic URL, danh sách
+     PAA (People Also Ask) và nội dung AI Overview (nếu có).
+  2. Dùng Scraper cào nội dung sạch (Markdown/Text) và trích xuất toàn bộ cấu trúc
+     Heading (H1, H2, H3), số từ trung bình của Top 5 đối thủ.
+  3. Tìm kiếm thông tin liên quan trong thư mục `knowledge_base_paths` (dùng embedding
+     hoặc keyword search đơn giản ở bản MVP) để lấy dữ liệu nội bộ, số liệu, USP thật.
+  4. Gửi toàn bộ dữ liệu đối thủ + dữ liệu nội bộ + danh sách Internal Link của node
+     vào LLM để sinh đối tượng `ContentBrief` (đúng Pydantic Schema):
+     - Bóc tách Table Stakes (những gì Top 5 đều nói).
+     - Chỉ rõ Information Gain (những gì đối thủ thiếu mà Knowledge Base mình có).
+     - Đề xuất khung Heading chi tiết, Entity bắt buộc, Schema JSON-LD phù hợp.
+- Output:
+  + data/{project_id}/07_briefs/{slug}_brief.json (để đẩy thẳng vào Module 2 - Content Agent)
+  + data/{project_id}/07_briefs/{slug}_brief.md (để biên tập viên/người dùng đọc duyệt).
+
+--------------------------------------------------------------------------------
+6. GIAO DIỆN CLI & CÁCH VẬN HÀNH
+--------------------------------------------------------------------------------
+Xây dựng CLI bằng Typer trong `src/main.py` với các lệnh tối thiểu sau:
+1. `python -m src.main init --project my_site`
+   -> Tạo thư mục data/my_site và file config/source_context.yaml mẫu.
+2. `python -m src.main run --project my_site --to-stage 2`
+   -> Chạy Chặng 1 -> 2 rồi dừng ở Checkpoint 1.
+3. `python -m src.main run --project my_site --from-stage 3 --to-stage 6`
+   -> Đọc file draft đã duyệt ở Chặng 2, chạy tiếp 3 -> 6 rồi dừng ở Checkpoint 2.
+4. `python -m src.main brief --project my_site --sprint 1` (hoặc `--node-id node_01`)
+   -> Chạy Chặng 7 cho các bài trong Sprint 1 (hoặc 1 bài cụ thể).
+
+--------------------------------------------------------------------------------
+7. CẤU HÌNH MÔI TRƯỜNG (.env.example)
+--------------------------------------------------------------------------------
+LLM_PROVIDER=gemini                   # gemini | openai | anthropic
+LLM_MODEL=gemini-2.5-pro
+LLM_API_KEY=your_api_key_here
+EMBEDDING_MODEL=text-embedding-004
+
+SERP_PROVIDER=dataforseo              # dataforseo | serper | mock
+DATAFORSEO_LOGIN=your_login
+DATAFORSEO_PASSWORD=your_password
+
+GSC_CREDENTIALS_PATH=config/gsc_service_account.json
+GSC_CSV_FALLBACK_PATH=                # Dùng nếu không kết nối API trực tiếp
+
+SERP_OVERLAP_THRESHOLD=3              # Số URL trùng Top 10 để gom chung 1 nhóm
+CANNIBAL_SIMILARITY_THRESHOLD=0.80    # Ngưỡng cosine similarity phát hiện trùng bài
+
+--------------------------------------------------------------------------------
+8. LỘ TRÌNH BUILD MVP CHO ANTIGRAVITY (THỨ TỰ TRIỂN KHAI)
+--------------------------------------------------------------------------------
+Để tránh lỗi dây chuyền khi code, hãy build và test theo đúng 3 bước sau:
+- Bước A (Core & Mock): Tạo cấu trúc thư mục, toàn bộ Pydantic models (Mục 4),
+  hệ thống cache cục bộ và `mock` adapter cho SERP/GSC để có thể chạy thông suốt
+  cả 7 chặng end-to-end với dữ liệu giả lập trước khi nối API thật.
+- Bước B (Real APIs): Triển khai Adapter thật cho LLM, Embedding, Sitemap Crawler,
+  DataForSEO (hoặc Serper) và GSC (kèm fallback đọc CSV).
+- Bước C (Tuning & Export): Hoàn thiện thuật toán SERP Overlap (NetworkX), tinh chỉnh
+  prompt ở Chặng 2 & Chặng 7, và viết bộ exporter ra CSV + Markdown đẹp, dễ đọc.
+================================================================================

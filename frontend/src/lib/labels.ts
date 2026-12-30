@@ -1,0 +1,136 @@
+/** Human labels only; machine values are retained in requests and saved data. */
+const LABELS: Record<string, string> = {
+  "QUEUED": "Chờ xử lý",
+  "BRIEFING": "Đang lập yêu cầu bài viết",
+  "BRIEF_READY": "Đã có yêu cầu bài viết",
+  "DRAFTING": "Đang viết bài",
+  "QA_CHECKING": "Đang chấm bài (Tùy chọn)",
+  "AWAITING_APPROVAL": "Chờ duyệt nội dung",
+  "AWAITING_MEDIA": "Chờ thêm & duyệt ảnh",
+  "MEDIA_APPROVED": "Đã duyệt ảnh · Sẵn sàng đẩy Web",
+  "CMS_DRAFT_PUSHED": "Đã lưu nháp lên WordPress",
+  "DEPLOYED_MONITORING": "Đã xuất bản, đang theo dõi",
+  "FAILED_NEEDS_HUMAN": "Cần kiểm tra",
+  "REJECTED": "Đã từ chối",
+  "NEW": "Viết mới",
+  "REFRESH": "Cập nhật",
+  "MERGE": "Hợp nhất",
+  "KEEP": "Giữ nguyên",
+  "CORE": "Chủ đề cốt lõi",
+  "OUTER": "Chủ đề mở rộng",
+  "PILLAR": "Bài trụ cột",
+  "SUPPORTING": "Bài bổ trợ",
+  "INFORMATIONAL": "Tìm hiểu thông tin",
+  "COMMERCIAL": "So sánh, lựa chọn",
+  "TRANSACTIONAL": "Mua hàng hoặc đặt dịch vụ",
+  "NAVIGATIONAL": "Tìm thương hiệu hoặc trang cụ thể",
+  "LOCAL": "Tìm dịch vụ gần đây",
+  "BLOG_GUIDE": "Bài hướng dẫn",
+  "BLOG_POST": "Bài blog",
+  "SERVICE": "Trang dịch vụ",
+  "SERVICE_PAGE": "Trang dịch vụ",
+  "SERVICE_PRODUCT_PAGE": "Trang dịch vụ / sản phẩm",
+  "PRODUCT": "Trang sản phẩm",
+  "PRODUCT_PAGE": "Trang sản phẩm",
+  "COMMERCIAL_INVESTIGATION": "So sánh, lựa chọn",
+  "CATEGORY": "Trang danh mục",
+  "LANDING_PAGE": "Trang giới thiệu dịch vụ",
+  "HOMEPAGE": "Trang chủ",
+  "FAQ": "Câu hỏi thường gặp",
+  "GSC": "Google Search Console",
+  "API": "Kết nối dịch vụ",
+  "SEED": "Từ khóa gốc",
+  "PAA": "Câu hỏi liên quan",
+  "AUTOCOMPLETE": "Gợi ý tìm kiếm",
+  "CRITICAL": "Nghiêm trọng",
+  "HIGH": "Cao",
+  "MEDIUM": "Trung bình",
+  "LOW": "Thấp",
+  "BLOCKED": "Chưa đủ điều kiện",
+  "NEEDS_DATA_COMPLETION": "Cần bổ sung dữ liệu",
+  "CMS_DRAFT_READY": "Sẵn sàng lưu bản nháp",
+  "PUBLISH_READY": "Đạt kiểm tra trước xuất bản",
+  "NONE": "Chưa đạt",
+  "STRUCTURAL_DRAFT_ONLY": "Mới đạt cấu trúc bản nháp",
+  "REAL_PHOTO_PLACEHOLDER": "Chờ ảnh thực tế",
+  "AI_GENERATED": "Ảnh do AI tạo",
+  "AI_ILLUSTRATION": "Ảnh minh họa do AI tạo",
+  "AI_IMAGE": "Ảnh do AI tạo",
+  "INFOGRAPHIC": "Ảnh sơ đồ thông tin",
+  "FEATURED": "Ảnh đại diện",
+  "ILLUSTRATION": "Ảnh minh họa",
+  "direct_api": "Kết nối trực tiếp",
+  "mcp": "Kết nối qua công cụ trung gian",
+  "P1_HIGH": "Ưu tiên cao",
+  "P2_MEDIUM": "Ưu tiên trung bình",
+  "P3_LOW": "Ưu tiên thấp",
+  "PASS": "Đạt",
+  "REVISE": "Cần sửa",
+  "FAIL": "Không đạt",
+  "UNKNOWN": "Chưa xác định",
+  "OK": "Ổn định",
+  "WARN": "Cần kiểm tra",
+  "ERROR": "Lỗi",
+  "HTTP_OK": "Truy cập được",
+  "REDIRECT": "Đang chuyển hướng",
+  "INDEXABLE": "Có thể lập chỉ mục",
+  "NOINDEX": "Không cho lập chỉ mục",
+  "MISSING": "Chưa có dữ liệu",
+  "REACHABLE": "Truy cập được",
+  "UNREACHABLE": "Không truy cập được",
+  "stage2_topical_map": "Lập bản đồ chủ đề",
+  "stage7_content_brief": "Lập yêu cầu bài viết",
+  "stage9_section_writer": "Viết bài",
+  "stage9_editor_polish": "Biên tập và sửa bài",
+  "stage12_metadata": "Tạo thông tin tìm kiếm",
+  "stage17_competitor_watch": "Theo dõi đối thủ",
+  "stage20_qa_judge": "Kiểm tra chất lượng toàn bài",
+  "embeddings": "Biểu diễn ý nghĩa văn bản",
+  "stage3_keyword_research": "Nghiên cứu từ khóa",
+  "stage4_clustering": "Gom nhóm từ khóa",
+  "stage5_cannibalization": "Kiểm tra trùng chủ đề",
+  "HERO": "Ảnh đại diện",
+  "DIAGRAM": "Sơ đồ minh họa",
+  "COMPARISON_CHART": "Biểu đồ so sánh",
+  "COMPARISON": "Bài so sánh",
+  "HOW_TO": "Bài hướng dẫn",
+  "stage4_intent_classifier": "Phân loại nhu cầu tìm kiếm",
+  "stage10_link_injector": "Chèn liên kết nội bộ",
+  "stage11_media_planner": "Lập kế hoạch ảnh",
+  "stage12_meta_schema": "Tạo thông tin tìm kiếm và dữ liệu có cấu trúc",
+  "stage18_executive_summary": "Tóm tắt báo cáo",
+  "INTERNAL": "Liên kết nội bộ",
+  "EXTERNAL": "Nguồn bên ngoài"
+};
+
+export const TASK_DESCRIPTIONS: Record<string, string> = {
+  "stage2_topical_map": "Xây dựng bản đồ chủ đề theo lĩnh vực của dự án.",
+  "stage4_intent_classifier": "Xác định nhu cầu tìm kiếm và loại trang phù hợp.",
+  "stage7_content_brief": "Đọc bài tham khảo và tài liệu để lập yêu cầu bài viết.",
+  "stage9_section_writer": "Viết nội dung rõ ràng, trả lời đúng nhu cầu tìm kiếm.",
+  "stage9_editor_polish": "Sửa và biên tập các đoạn chưa đạt yêu cầu.",
+  "stage10_link_injector": "Chèn liên kết nội bộ phù hợp và kiểm tra trang đích.",
+  "stage11_media_planner": "Chọn vị trí ảnh, tên tệp và mô tả ảnh.",
+  "stage12_meta_schema": "Tạo tiêu đề, mô tả tìm kiếm và dữ liệu có cấu trúc.",
+  "stage18_executive_summary": "Tóm tắt số liệu và báo cáo giám sát.",
+  "stage20_qa_judge": "Kiểm tra toàn bài; ưu tiên nhà cung cấp khác với bên viết.",
+  "embeddings": "Biểu diễn ý nghĩa văn bản để tìm tài liệu và gom nhóm từ khóa."
+};
+
+export function displayLabel(value: string | null | undefined): string {
+  if (!value) return "—";
+  return LABELS[value] || value;
+}
+
+/** Translate legacy diagnostic wording without modifying stored reports or article text. */
+export function diagnosticText(value: string): string {
+  return value.replace(/\bQA\b/g, "kiểm tra chất lượng")
+    .replace(/\btoken(s)?\b/gi, "đơn vị xử lý AI")
+    .replace(/Hard[- ]Gate/gi, "điều kiện bắt buộc")
+    .replace(/\bclaim(s)?\b/gi, "khẳng định")
+    .replace(/\bFAQ\b/g, "câu hỏi thường gặp")
+    .replace(/Answer-First/g, "trả lời trực diện")
+    .replace(/Key Takeaways/g, "ý chính")
+    .replace(/\bBLOCKED\b/g, "chưa đủ điều kiện")
+    .replace(/\bPUBLISH_READY\b/g, "đạt kiểm tra trước xuất bản");
+}

@@ -1,0 +1,289 @@
+================================================================================
+TECHNICAL SPECIFICATION & BUILD GUIDE
+MODULE 3: TECHNICAL AUDIT & PERFORMANCE MONITORING AGENT (TECHNICAL & DATA AGENT)
+================================================================================
+Mục đích tài liệu: Đặc tả kiến trúc, luồng dữ liệu, schema và logic triển khai
+cho Module 3 của hệ thống SEO Agent. Module 3 đóng vai trò "hệ thống radar"
+giám sát sức khỏe kỹ thuật, đo lường hiệu suất GSC/GA4, đánh giá tác động sau
+tối ưu (Change Log Loop), theo dõi đối thủ và tự động đẩy ticket `REFRESH`/`MERGE`
+ngược về Module 1 để khép kín vòng lặp SEO.
+
+--------------------------------------------------------------------------------
+1. TỔNG QUAN & NGUYÊN TẮC THIẾT KẾ CỐT LÕI
+--------------------------------------------------------------------------------
+1.1. Phạm vi Module 3
+Module 3 thực hiện 5 nhóm nhiệm vụ định kỳ (chạy theo lịch tuần/tháng hoặc on-demand):
+  (1) Giám sát hiệu suất GSC/GA4 -> Bắt Content Decay, Quick Wins, Cannibalization thực tế.
+  (2) Technical SEO Audit nhẹ -> Quét lỗi 4xx/5xx, redirect chain, orphan pages,
+      indexability, schema syntax, Core Web Vitals (PageSpeed Insights API).
+  (3) Change Log & Impact Tracking -> Đo hiệu quả bài viết từ Module 2 ở mốc 14/30/60 ngày.
+  (4) Competitor Radar -> Quét diff `sitemap.xml` đối thủ để phát hiện cụm bài mới.
+  (5) Feedback Loop & Alerting -> Tạo ticket đẩy về Module 1 + gửi báo cáo/cảnh báo
+      khẩn qua Telegram/Slack.
+
+1.2. Nguyên tắc kiến trúc bắt buộc (CRITICAL)
+- READ-ONLY GUARDRAIL (TUYỆT ĐỐI AN TOÀN):
+  Module 3 CHỈ ĐỌC, PHÂN TÍCH VÀ CẢNH BÁO. Tuyệt đối KHÔNG tự động sửa `robots.txt`,
+  chỉnh thẻ `canonical`, xóa trang hay tạo redirect 301 hàng loạt trên CMS/Server.
+- 90% PYTHON DETERMINISTIC - 10% LLM:
+  + Dùng Python Script cho toàn bộ phần kéo API, tính toán chênh lệch WoW/MoM,
+    crawl kiểm tra HTTP status/link/canonical, so sánh diff sitemap, lưu lịch sử.
+  + Chỉ dùng LLM ở bước cuối để tóm tắt Executive Summary dễ đọc cho con người
+    và đưa ra giả thuyết nguyên nhân (Root-cause hypothesis) cho các URL tụt top sâu.
+- LƯU TRỮ DỮ LIỆU CHUỖI THỜI GIAN (SNAPSHOTS):
+  Lưu lịch sử snapshot theo ngày (`YYYY-MM-DD`) vào thư mục `09_monitoring/` (hoặc
+  SQLite) để so sánh biến động theo thời gian và đối chiếu Change Log chính xác.
+
+--------------------------------------------------------------------------------
+2. TECH STACK & TÍCH HỢP VỚI MODULE 1 & 2
+--------------------------------------------------------------------------------
+- Dùng chung codebase Python 3.11+, Pydantic v2, Typer CLI, `httpx`, `beautifulsoup4`
+  và thư mục `data/{project_id}/` với Module 1 & 2.
+- Thư viện / API bổ sung:
+  + Google Analytics Data API v1 (`google-analytics-data`) + fallback đọc CSV GA4.
+  + Google PageSpeed Insights (PSI) API v5 (miễn phí, có API key để tăng quota).
+  + Telegram Bot API / Slack Webhook (dùng `httpx` gửi POST trực tiếp, không cần SDK nặng).
+  + `sqlite3` (built-in Python) hoặc JSON snapshots để lưu `change_log` và lịch sử sitemap.
+
+--------------------------------------------------------------------------------
+3. CẤU TRÚC THƯ MỤC MỞ RỘNG (BỔ SUNG VÀO DỰ ÁN HIỆN CÓ)
+--------------------------------------------------------------------------------
+seo_strategy_agent/
+├── data/
+│   └── {project_id}/
+│       ├── 09_monitoring/                # [MỚI] Dữ liệu giám sát theo thời gian
+│       │   ├── change_log.json           # Lịch sử các bài đã NEW/REFRESH/MERGE
+│       │   ├── gsc_snapshots/
+│       │   │   └── {YYYY-MM-DD}_perf.json
+│       │   ├── tech_audits/
+│       │   │   └── {YYYY-MM-DD}_audit.json
+│       │   ├── competitor_sitemaps/
+│       │   │   └── {domain}_{YYYY-MM-DD}.json
+│       │   ├── tickets/                  # Ticket đẩy ngược về Module 1
+│       │   │   └── {YYYY-MM-DD}_action_tickets.json
+│       │   └── reports/
+│       │       └── {YYYY-MM-DD}_weekly_report.md
+└── src/
+    ├── models/
+    │   └── monitoring.py                 # [MỚI] Pydantic models cho Module 3
+    ├── clients/
+    │   ├── ga4_client.py                 # [MỚI] GA4 API + CSV fallback
+    │   ├── psi_client.py                 # [MỚI] PageSpeed Insights API client
+    │   └── notify_client.py              # [MỚI] Telegram / Slack Alerting client
+    ├── stages/                           # [MỚI] 5 chặng của Module 3 (đánh số 14 -> 18)
+    │   ├── stage14_perf_decay.py
+    │   ├── stage15_tech_audit.py
+    │   ├── stage16_changelog_impact.py
+    │   ├── stage17_competitor_watch.py
+    │   └── stage18_tickets_alerting.py
+    └── prompts/
+        └── stage18_executive_summary.txt # [MỚI] Prompt tóm tắt báo cáo tuần
+
+--------------------------------------------------------------------------------
+4. DATA MODELS (PYDANTIC SCHEMAS CHO MODULE 3)
+--------------------------------------------------------------------------------
+Định nghĩa trong `src/models/monitoring.py`:
+
+4.1. URLPerformanceDelta (Output Chặng 14)
+- url: str
+- current_clicks: int
+- prev_clicks: int
+- clicks_change_pct: float
+- current_impressions: int
+- prev_impressions: int
+- current_avg_pos: float
+- prev_avg_pos: float
+- pos_delta: float                        # Âm là tăng hạng, Dương là tụt hạng
+- current_ctr: float
+- ga4_sessions: int | None = None
+- ga4_conversions: int | None = None
+- flag: Literal["CONTENT_DECAY", "QUICK_WIN", "CANNIBALIZATION", "HEALTHY", "CRITICAL_DROP"]
+- cannibal_queries: list[dict] = []       # [{query, competing_urls: list[str]}]
+
+4.2. TechAuditIssue (Output Chặng 15)
+- url: str
+- severity: Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+- category: Literal["HTTP_ERROR", "REDIRECT_CHAIN", "ORPHAN_PAGE", "INDEXABILITY", "ONPAGE_TECH", "SCHEMA_ERROR", "CWV_POOR"]
+- detail: str                             # VD: "HTTP 404 linked from /blog/pillar-a"
+- recommendation: str                     # Gợi ý cách xử lý cho dev/SEOer
+
+4.3. CoreWebVitalsRecord (Output Chặng 15)
+- url: str
+- strategy: Literal["MOBILE", "DESKTOP"]
+- performance_score: int                  # 0 - 100
+- lcp_ms: float
+- inp_ms: float | None = None
+- cls: float
+- status: Literal["GOOD", "NEEDS_IMPROVEMENT", "POOR"]
+
+4.4. ChangeLogEntry & ImpactReport (Output Chặng 16)
+- entry_id: str
+- url: str
+- action_type: Literal["NEW", "REFRESH", "MERGE"]
+- deployed_date: str                      # YYYY-MM-DD
+- baseline_clicks_28d: int                # Dữ liệu 28 ngày trước khi sửa
+- baseline_pos_28d: float | None
+- evaluation_milestone: Literal["14D", "30D", "60D"]
+- is_indexed: bool | None = None
+- current_clicks_28d: int
+- current_pos_28d: float | None
+- verdict: Literal["POSITIVE", "NEUTRAL", "NEGATIVE", "NOT_INDEXED"]
+
+4.5. CompetitorDiff (Output Chặng 17)
+- competitor_domain: str
+- scan_date: str
+- new_urls_detected: list[str]
+- removed_urls_detected: list[str]
+- inferred_new_topics: list[str]          # Rút ra từ slug của các URL mới
+
+4.6. ActionTicket (Output Chặng 18 - Giao tiếp ngược về Module 1)
+- ticket_id: str
+- created_date: str
+- url: str
+- suggested_action: Literal["REFRESH", "MERGE", "FIX_TECH", "NEW_COMPETITOR_GAP"]
+- priority: Literal["P0_URGENT", "P1_HIGH", "P2_MEDIUM"]
+- reason: str
+- supporting_metrics: dict
+- status: Literal["OPEN", "SENT_TO_MODULE1", "RESOLVED"] = "OPEN"
+
+--------------------------------------------------------------------------------
+5. ĐẶC TẢ CHI TIẾT LUỒNG 5 CHẶNG CỦA MODULE 3 (CHẶNG 14 -> 18)
+--------------------------------------------------------------------------------
+
+=== CHẶNG 14: GIÁM SÁT HIỆU SUẤT & BẮT CONTENT DECAY (stage14_perf_decay.py) ===
+- Input: GSC API (hoặc CSV), GA4 API (tùy chọn).
+- Logic (100% Python Deterministic):
+  1. Kéo dữ liệu GSC 2 khung thời gian để so sánh (mặc định: 28 ngày gần nhất vs
+     28 ngày liền trước; hỗ trợ chế độ so sánh YoY).
+  2. Gắn nhãn tự động (Rule Engine - ngưỡng cấu hình được trong `.env`):
+     - `CRITICAL_DROP`: Tổng clicks site hoặc URL tiền (Core/Pillar) giảm >= 40%.
+     - `CONTENT_DECAY`: Clicks giảm >= 25% HOẶC vị trí tụt >= 3 bậc so với kỳ trước
+       (chỉ xét các URL từng có >= 50 clicks/kỳ để tránh nhiễu).
+     - `QUICK_WIN`: Vị trí trung bình từ 4.0 đến 15.0, impressions >= 500/28d,
+       nhưng CTR < 2.5%.
+     - `CANNIBALIZATION`: Quét theo từng `query` có >= 200 impressions; nếu có từ
+       2 URL trở lên cùng nhận >= 20% impressions cho query đó -> gắn cờ ăn thịt.
+  3. (Tùy chọn) Ghép thêm `ga4_sessions` và `ga4_conversions` theo URL để biết
+     bài tụt top có ảnh hưởng trực tiếp tới chuyển đổi hay không.
+- Output: `data/{project_id}/09_monitoring/gsc_snapshots/{YYYY-MM-DD}_perf.json`
+
+=== CHẶNG 15: TECHNICAL SEO AUDIT & CORE WEB VITALS (stage15_tech_audit.py) ===
+- Input: `domain` từ `source_context.yaml`, danh sách URL trụ cột từ Module 1.
+- Logic (Async Crawler + PSI API):
+  1. Crawl `sitemap.xml` và thu thập mạng lưới Internal Link (giới hạn concurrency=5,
+     tôn trọng rate-limit để không làm sập server).
+  2. Phát hiện lỗi kỹ thuật:
+     - `HTTP_ERROR` (CRITICAL): URL trả về 4xx/5xx (đặc biệt gắn CRITICAL nếu là
+       trang tiền/Pillar hoặc có trong sitemap).
+     - `REDIRECT_CHAIN` (HIGH): Chuỗi redirect >= 2 bước hoặc vòng lặp redirect.
+     - `ORPHAN_PAGE` (MEDIUM): URL có trong `sitemap.xml` nhưng số lượng internal
+       link trỏ tới = 0.
+     - `INDEXABILITY` (CRITICAL/HIGH): Trang trong sitemap nhưng chứa thẻ
+       `<meta name="robots" content="noindex">`, hoặc thẻ `canonical` trỏ sang URL
+       khác/bị lỗi 404.
+     - `ONPAGE_TECH` (LOW/MEDIUM): Trùng lặp `<title>`, thiếu `<h1>`, hoặc có >1 thẻ `<h1>`.
+     - `SCHEMA_ERROR` (MEDIUM): Trích xuất các thẻ `<script type="application/ld+json">`
+       và kiểm tra cú pháp JSON hợp lệ.
+  3. Kiểm tra Core Web Vitals (CWV):
+     Gọi PageSpeed Insights API (Mobile) cho tối đa 5-10 URL đại diện (Trang chủ +
+     các trang Pillar quan trọng nhất) để tránh tốn thời gian/quota. Cảnh báo nếu
+     LCP > 2500ms hoặc CLS > 0.1.
+- Output: `data/{project_id}/09_monitoring/tech_audits/{YYYY-MM-DD}_audit.json`
+
+=== CHẶNG 16: CHANGE LOG & ĐÁNH GIÁ HIỆU QUẢ SAU TỐI ƯU (stage16_changelog_impact.py) ===
+- Input: `change_log.json`, dữ liệu GSC mới nhất.
+- Logic (100% Python Code):
+  1. Cung cấp hàm/lệnh ghi nhận mỗi khi 1 bài từ Module 2 được người dùng publish
+     (lưu `url`, `action_type`, `deployed_date`, `baseline_clicks_28d`).
+  2. Quét toàn bộ `change_log.json`, tìm các URL vừa chạm mốc **14 ngày**, **30 ngày**,
+     hoặc **60 ngày** kể từ `deployed_date`.
+  3. Kiểm tra trạng thái Index (dựa trên việc URL đã xuất hiện impressions trên GSC
+     hay chưa, hoặc gọi GSC URL Inspection API cho tối đa 20 URL mới/ngày).
+  4. So sánh chỉ số hiện tại với baseline:
+     - Sau 14 ngày chưa có impression -> `verdict = "NOT_INDEXED"` (cảnh báo kiểm tra).
+     - Clicks tăng >= 15% hoặc vị trí cải thiện >= 2 bậc -> `POSITIVE`.
+     - Clicks giảm >= 15% sau 30-60 ngày -> `NEGATIVE` (cảnh báo xem lại bản refresh).
+- Output: Cập nhật `change_log.json` và xuất tóm tắt đánh giá vào báo cáo tuần.
+
+=== CHẶNG 17: THEO DÕI ĐỐI THỦ (stage17_competitor_watch.py) ===
+- Input: `competitor_domains` từ `source_context.yaml`, snapshot sitemap kỳ trước.
+- Logic (100% Python Code):
+  1. Crawl `sitemap.xml` hiện tại của từng đối thủ -> lưu snapshot ngày hôm nay.
+  2. So sánh tập hợp (Set Diff) với snapshot gần nhất trước đó:
+     - `new_urls_detected = current_urls - prev_urls`
+     - `removed_urls_detected = prev_urls - current_urls`
+  3. Tách slug của `new_urls_detected` thành từ khóa/chủ đề dễ đọc để phát hiện
+     sớm xem đối thủ vừa tung ra Topic Cluster mới nào.
+- Output: `data/{project_id}/09_monitoring/competitor_sitemaps/{domain}_{YYYY-MM-DD}.json`
+
+=== CHẶNG 18: TẠO TICKET FEEDBACK LOOP & GỬI CẢNH BÁO (stage18_tickets_alerting.py) ===
+- Input: Output từ Chặng 14, 15, 16, 17.
+- Logic (Rule Engine + LLM Executive Summary + Webhook):
+  1. Sinh `ActionTicket` (Feedback Loop về Module 1):
+     - Mọi URL bị `CONTENT_DECAY`, `CRITICAL_DROP` hoặc `QUICK_WIN` (Top 10 ưu tiên
+       nhất) -> tạo ticket `REFRESH`.
+     - Mọi cặp URL bị `CANNIBALIZATION` -> tạo ticket `MERGE`.
+     - Lỗi kỹ thuật mức `CRITICAL` / `HIGH` -> tạo ticket `FIX_TECH`.
+     Lưu vào `tickets/{YYYY-MM-DD}_action_tickets.json` (Module 1 có thể đọc file
+     này để chạy thẳng Chặng 7 tạo Brief refresh).
+  2. Sinh Báo cáo Tuần (Weekly Report Markdown):
+     Đẩy số liệu tổng hợp (tăng/giảm traffic, top 5 bài tụt top, lỗi kỹ thuật nặng,
+     kết quả Change Log, bài mới của đối thủ) vào LLM để viết 1 bản Executive Summary
+     ngắn gọn, súc tích, chỉ rõ 3 việc cần làm ngay trong tuần.
+  3. Gửi thông báo qua `notify_client.py` (Telegram / Slack):
+     - **Cảnh báo khẩn (Real-time Alert):** Bắn ngay lập tức nếu có `CRITICAL_DROP`
+       hoặc trang tiền bị lỗi `HTTP 404/500` / `noindex`.
+     - **Báo cáo định kỳ:** Gửi bản tóm tắt tuần kèm số lượng ticket mới tạo.
+- Output:
+  + `data/{project_id}/09_monitoring/tickets/{YYYY-MM-DD}_action_tickets.json`
+  + `data/{project_id}/09_monitoring/reports/{YYYY-MM-DD}_weekly_report.md`
+
+--------------------------------------------------------------------------------
+6. GIAO DIỆN CLI MỞ RỘNG (BỔ SUNG VÀO src/main.py)
+--------------------------------------------------------------------------------
+1. `python -m src.main monitor --project my_site`
+   -> Chạy trọn bộ Chặng 14 -> 18 (báo cáo tổng hợp + tạo ticket + gửi thông báo).
+2. `python -m src.main audit --project my_site --with-cwv`
+   -> Chỉ chạy Chặng 15 (Technical SEO Audit + Core Web Vitals).
+3. `python -m src.main log-change --project my_site --url "https://..." --action REFRESH`
+   -> Ghi nhận 1 URL vừa publish/refresh vào `change_log.json` để theo dõi 14/30/60 ngày.
+4. `python -m src.main watch-competitors --project my_site`
+   -> Chỉ chạy Chặng 17 (quét diff sitemap đối thủ).
+
+(Gợi ý triển khai thực tế: Dùng cronjob trên Linux/macOS hoặc GitHub Actions để
+chạy `monitor` tự động vào 8h sáng Thứ Hai hàng tuần).
+
+--------------------------------------------------------------------------------
+7. CẤU HÌNH MÔI TRƯỜNG BỔ SUNG (.env.example)
+--------------------------------------------------------------------------------
+# Performance thresholds
+DECAY_CLICKS_DROP_PCT=25              # % tụt clicks để gắn cờ Content Decay
+DECAY_POS_DROP=3.0                    # Số bậc tụt hạng để gắn cờ Content Decay
+CRITICAL_DROP_PCT=40                  # % tụt clicks kích hoạt cảnh báo khẩn
+
+# GA4 & PageSpeed Insights
+GA4_PROPERTY_ID=                      # Tùy chọn
+PSI_API_KEY=                          # Google PageSpeed Insights API key
+
+# Alerting (Telegram / Slack)
+NOTIFY_PROVIDER=telegram              # telegram | slack | console_only
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+SLACK_WEBHOOK_URL=
+
+--------------------------------------------------------------------------------
+8. LỘ TRÌNH BUILD MVP CHO ANTIGRAVITY (THỨ TỰ TRIỂN KHAI)
+--------------------------------------------------------------------------------
+Triển khai tuần tự theo 3 bước:
+- Bước A (Models & Performance Decay):
+  Tạo `src/models/monitoring.py`, hoàn thiện Chặng 14 (đọc GSC API/CSV tính toán
+  Content Decay, Quick Wins, Cannibalization) và Chặng 16 (Change Log). Test bằng
+  dữ liệu mock hoặc file CSV export từ GSC.
+- Bước B (Lightweight Tech Crawler & Competitor Watch):
+  Xây dựng Chặng 15 (async crawler kiểm tra status code, canonical, noindex, orphan
+  pages, schema JSON-LD + PSI API) và Chặng 17 (sitemap diff đối thủ).
+- Bước C (Feedback Loop & Alerting):
+  Hoàn thiện Chặng 18: xuất `action_tickets.json` (tương thích để nạp ngược vào
+  Chặng 7 của Module 1), viết prompt Executive Summary và nối `notify_client.py`
+  gửi thử tin nhắn về Telegram/Slack.
+================================================================================

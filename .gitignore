@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Environment & Secrets
+.env
+.env.local
+config/*service_account*.json
+data/.secret.key
+data/.ai_credentials.enc
+
+# Runtime Data, Backups & Caches
+data/
+output/
+Microsoft/
+*.db
+*.db-*
+*.bak
+*.log
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
