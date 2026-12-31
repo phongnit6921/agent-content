@@ -37,13 +37,16 @@ const fbStudioState = {
   error: '',
   notice: '',
   result: null,
+  resultFingerprint: '',
   imageBrief: null,
+  briefMode: 'withText', // 'withText' | 'noText'
   variantIdx: 0,
   savedArticle: null,
   editingArticle: null,
   // Image tab state
   imageMode: 'ai', // 'ai' (default) | 'canvas' (option 2)
   aiFeedback: '',
+  aiModelHints: { fb_write: 'AI', fb_brief: 'AI' },
   canvas: {
     template: 'product', // 'product' | 'promo' | 'service' | 'handover' | 'editorial'
     style: 'classic', // 'classic' | 'cream' | 'minimal' | 'crimson' | 'midnight'
@@ -117,8 +120,13 @@ const FB_CATEGORY_FIELDS = {
     { key: 'deliveryNote', label: 'Câu chuyện / Lời chúc bàn giao', placeholder: 'vd: Chúc anh chị vạn dặm bình an, nhận liền 3 xe màu đỏ...' },
   ],
   khuyen_mai: [
-    { key: 'eventName', label: 'Tên chương trình / Sự kiện', placeholder: 'vd: Ngày hội lái thử Vespa cuối tuần...' },
+    { key: 'eventName', label: 'Tên chương trình / Sự kiện', placeholder: 'vd: Ưu đãi cuối năm, ngày hội tri ân...' },
     { key: 'eventTime', label: 'Thời gian / Địa điểm áp dụng', placeholder: 'vd: 8h–17h thứ 7 & CN tại 231 Lê Duẩn...' },
+  ],
+  lai_thu: [
+    { key: 'testModels', label: 'Dòng xe sẵn sàng lái thử', placeholder: 'vd: Vespa Sprint S 125, Piaggio Liberty 125, Medley S...' },
+    { key: 'testTime', label: 'Thời gian / Địa điểm lái thử', placeholder: 'vd: 8h–17h thứ 7 & CN tại 231 Lê Duẩn...' },
+    { key: 'testPerks', label: 'Lưu ý / Quà tặng khi tham gia', placeholder: 'vd: Mang theo GPLX, đăng ký trước giữ suất...' },
   ],
   reels_live: [
     { key: 'videoHook', label: 'Hook 3 giây đầu / Cảnh quay mở đầu', placeholder: 'vd: Zoom cận mặt nạ xe khi vừa mở cửa showroom...' },
@@ -555,12 +563,57 @@ async function fbRenderPosterCanvas(canvasEl) {
   fbDrawFooter(ctx, W, H, footerH, sr, pal, pad);
 }
 
+function fbInputFingerprint() {
+  return JSON.stringify([
+    fbStudioState.showroomId,
+    fbStudioState.category,
+    fbStudioState.productIds,
+    fbStudioState.customProduct,
+    fbStudioState.topic,
+    fbStudioState.confirmedOffer,
+    fbStudioState.catFields,
+  ]);
+}
+
+function fbFormatModelLabel(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return 'AI';
+  if (s.startsWith('agy:')) return 'Antigravity';
+  if (s.startsWith('codex:')) return 'Codex';
+  return s;
+}
+
+function fbTaskAiLabel(taskKey) {
+  return fbStudioState.aiModelHints?.[taskKey] || 'AI';
+}
+
+function fbSyncAiModelHints(aiData) {
+  if (!aiData?.settings) return;
+  const st = aiData.settings;
+  const def = st.providers?.codex?.enabled ? 'Codex' : (st.providers?.antigravity?.enabled ? 'Antigravity' : 'AI');
+  const labelFor = key => {
+    const val = st.tasks?.[key] || '';
+    return val ? fbFormatModelLabel(val) : def;
+  };
+  fbStudioState.aiModelHints = {
+    fb_write: labelFor('fb_write'),
+    fb_brief: labelFor('fb_brief'),
+  };
+}
+
 async function fbLoadState(v) {
   if (fbStudioState.loading) return;
   fbStudioState.loading = true;
   try {
-    const state = await fbApi('state');
+    const [state, aiData] = await Promise.all([
+      fbApi('state'),
+      api('ai-settings').catch(() => null),
+    ]);
     fbStudioState.data = state;
+    if (aiData) {
+      if (typeof deskState === 'object') deskState.aiSettingsData = aiData;
+      fbSyncAiModelHints(aiData);
+    }
     fbStudioState.loaded = true;
     fbSyncProductIds();
     if (!fbStudioState.showroomId && state.showrooms?.length) fbStudioState.showroomId = state.showrooms[0].id;
@@ -876,7 +929,7 @@ function fbRenderStudio(v) {
     return;
   }
 
-  // Clickable 5-step stepper
+  // Clickable 4-step stepper
   const activeIdx = FB_STEPS.findIndex(([k]) => k === step);
   const stepperHtml = '<nav class="fb-stepper" aria-label="Quy trình tạo bài Facebook">' +
     FB_STEPS.map(([k, label], i) => {
@@ -971,42 +1024,51 @@ function fbRenderStudio(v) {
             '</div>' +
           '</article>' +
         '</div>'
-      : '<div class="desk-note">Bấm <strong>Tạo 3 phương án bằng Codex</strong> để AI viết 3 góc bài khác nhau theo Skill giọng văn' + (d?.styleGuide ? ' đã học' : ' mặc định') + '. (Brief ảnh sẽ tạo ở <strong>Bước 3 · Tạo ảnh</strong>.)</div>';
+      : '<div class="desk-note">Bấm <strong>Tạo 3 phương án bài</strong> để ' + esc(fbTaskAiLabel('fb_write')) + ' viết 3 góc bài khác nhau theo Skill giọng văn' + (d?.styleGuide ? ' đã học' : ' mặc định') + '. (Brief ảnh sẽ tự tạo khi sang <strong>Bước 3 · Tạo ảnh</strong>.)</div>';
+
+    const inputChanged = Boolean(res?.variants?.length && fbStudioState.resultFingerprint && fbStudioState.resultFingerprint !== fbInputFingerprint());
+    const staleWarnHtml = inputChanged
+      ? '<div class="fb-warn-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Thông tin ở Bước 1 đã thay đổi sau khi viết bài.</span><button type="button" class="desk-btn sm" id="fb-regen-stale">Tạo lại 3 phương án</button></div>'
+      : '';
 
     stepCard = '<section class="desk-panel fb-step-card">' +
-      '<div class="desk-panel-head"><h3>Bước 2 · Viết &amp; chỉnh bài</h3>' + (res?.model ? '<span class="desk-meta">' + esc(res.model) + '</span>' : '<span class="desk-meta">Codex</span>') + '</div>' +
+      '<div class="desk-panel-head"><h3>Bước 2 · Viết &amp; chỉnh bài</h3><span class="desk-meta">' + esc(res?.model ? (res.model === 'Đã lưu' ? 'Đã lưu' : fbFormatModelLabel(res.model) + ' (' + res.model + ')') : fbTaskAiLabel('fb_write')) + '</span></div>' +
       '<div class="desk-panel-body fb-form-stack">' +
         '<div class="fb-summary-bar">' +
           '<span class="desk-meta">' + (summaryBits.length ? esc(summaryBits.join(' · ')) : 'Chưa nhập chủ đề hoặc chọn xe ở Bước 1.') + '</span>' +
           '<button type="button" class="desk-link" data-fb-step="content" style="font-size:12px">Sửa nội dung</button>' +
         '</div>' +
+        staleWarnHtml +
         '<div class="desk-toolbar" style="flex-wrap:wrap">' +
-          '<button type="button" class="desk-btn primary" id="fb-generate"' + (fbStudioState.generating ? ' disabled' : '') + '>' + (fbStudioState.generating ? 'Đang viết 3 phương án bài…' : (res ? 'Tạo lại 3 phương án' : 'Tạo 3 phương án bằng Codex')) + '</button>' +
+          '<button type="button" class="desk-btn ' + (res ? 'sm' : 'primary') + '" id="fb-generate"' + (fbStudioState.generating ? ' disabled' : '') + '>' + (fbStudioState.generating ? 'Đang viết 3 phương án bài…' : (res ? '↻ Tạo lại 3 phương án' : 'Tạo 3 phương án bài')) + '</button>' +
         '</div>' +
-        (fbStudioState.generating ? '<div class="desk-note">Đang tạo 3 góc bài khác nhau bằng Codex… Anh chờ khoảng 10–25 giây nhé.</div>' : variantsHtml) +
+        (fbStudioState.generating ? '<div class="desk-note">Đang tạo 3 góc bài khác nhau… Anh chờ khoảng 10–25 giây nhé.</div>' : variantsHtml) +
       '</div>' +
       fbStepFoot('content', 'image', 'Tiếp theo: Tạo ảnh →', '', 'fb-next-image') +
     '</section>';
   } else if (step === 'image') {
     const br = fbStudioState.imageBrief || res?.imageBrief || null;
+    const bMode = fbStudioState.briefMode || 'withText';
     const briefBox = '<div class="fb-summary-bar" style="align-items:flex-start;flex-direction:column;gap:8px">' +
       '<div style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
-        '<div><strong>Brief ảnh sáng tạo (Codex)</strong>' + (br?.artDirection ? ' <span class="desk-meta">· ' + esc(br.artDirection) + '</span>' : '') + '</div>' +
+        '<div><strong>1. Ý tưởng Brief</strong>' + (br?.artDirection ? ' <span class="desk-meta">· ' + esc(br.artDirection) + '</span>' : '') + '</div>' +
         '<div class="desk-toolbar" style="flex-wrap:wrap">' +
-          '<button type="button" class="desk-btn sm' + (br ? '' : ' primary') + '" id="fb-gen-brief"' + (fbStudioState.briefing ? ' disabled' : '') + '>' + (fbStudioState.briefing ? 'Đang tạo Brief…' : (br ? 'Tạo lại Brief ảnh' : 'Tạo Brief ảnh (Codex)')) + '</button>' +
-          (br?.promptWithText ? '<button type="button" class="desk-btn sm" id="fb-use-brief">Dùng Brief có chữ</button>' : '') +
-          (br?.promptNoText ? '<button type="button" class="desk-btn sm" id="fb-use-brief-notext">Dùng Brief không chữ</button>' : '') +
+          (br ? '<div class="fb-chip-row">' +
+            '<button type="button" class="desk-chip ' + (bMode === 'withText' ? 'active' : '') + '" id="fb-use-brief">Có chữ (poster)</button>' +
+            '<button type="button" class="desk-chip ' + (bMode === 'noText' ? 'active' : '') + '" id="fb-use-brief-notext">Không chữ (ảnh sạch)</button>' +
+          '</div>' : '') +
+          '<button type="button" class="desk-btn sm" id="fb-gen-brief"' + (fbStudioState.briefing ? ' disabled' : '') + '>' + (fbStudioState.briefing ? 'Đang tạo Brief…' : (br ? '↻ Tạo lại Brief' : 'Tạo Brief gợi ý')) + '</button>' +
         '</div>' +
       '</div>' +
       (br
-        ? '<details class="desk-raw-details" style="width:100%"><summary>Xem chi tiết 2 prompt Brief ảnh (' + esc(br.template) + ' · ' + esc(br.ratio) + ')</summary><div class="fb-form-stack" style="margin-top:8px">' +
-            '<div class="fb-field"><div class="fb-field-label"><span>Prompt thiết kế có chữ</span><button type="button" class="desk-btn sm" data-fb-copy-text="withText">Sao chép</button></div><pre class="fb-prompt-pre">' + esc(br.promptWithText || '—') + '</pre></div>' +
-            '<div class="fb-field"><div class="fb-field-label"><span>Prompt thiết kế không chữ</span><button type="button" class="desk-btn sm" data-fb-copy-text="noText">Sao chép</button></div><pre class="fb-prompt-pre">' + esc(br.promptNoText || '—') + '</pre></div>' +
+        ? '<details class="desk-raw-details" style="width:100%"><summary>Xem 2 prompt gốc (' + esc(br.template) + ' · ' + esc(br.ratio) + ')</summary><div class="fb-form-stack" style="margin-top:8px">' +
+            '<div class="fb-field"><div class="fb-field-label"><span>Prompt có chữ</span><button type="button" class="desk-btn sm" data-fb-copy-text="withText">Sao chép</button></div><pre class="fb-prompt-pre">' + esc(br.promptWithText || '—') + '</pre></div>' +
+            '<div class="fb-field"><div class="fb-field-label"><span>Prompt không chữ</span><button type="button" class="desk-btn sm" data-fb-copy-text="noText">Sao chép</button></div><pre class="fb-prompt-pre">' + esc(br.promptNoText || '—') + '</pre></div>' +
           '</div></details>'
-        : '<span class="desk-meta">Bấm <strong>Tạo Brief ảnh (Codex)</strong> để AI đọc nội dung bài đã chọn ở Bước 2 rồi đề xuất concept, bố cục Canvas &amp; 2 prompt riêng (có chữ / không chữ).</span>') +
+        : '<span class="desk-meta">Chọn sang Bước 3 hệ thống tự viết Brief từ bài đã chốt — anh cũng có thể tự gõ mô tả bên dưới và bấm <strong>Tạo ảnh ngay</strong>.</span>') +
     '</div>';
     const modeBar = briefBox + '<div class="fb-img-mode">' +
-      '<button type="button" class="desk-chip ' + (fbStudioState.imageMode === 'ai' ? 'active' : '') + '" data-fb-imode="ai">Tạo ảnh AI (Codex · Mặc định)</button>' +
+      '<button type="button" class="desk-chip ' + (fbStudioState.imageMode === 'ai' ? 'active' : '') + '" data-fb-imode="ai">Tạo ảnh AI (Mặc định)</button>' +
       '<button type="button" class="desk-chip ' + (fbStudioState.imageMode === 'canvas' ? 'active' : '') + '" data-fb-imode="canvas">Dựng bố cục Canvas (Tùy chọn 2)</button>' +
     '</div>';
     let imageBody = '';
@@ -1059,7 +1121,7 @@ function fbRenderStudio(v) {
           '<select class="desk-select fb-select" id="fb-cv-ratio" style="width:auto">' + [['4:5','4:5 · Dọc feed (1080×1350)'],['1:1','1:1 · Vuông (1080×1080)'],['4:3','4:3 · Ngang (1448×1086)'],['9:16','9:16 · Reels/Story (1080×1920)']].map(([k, l]) => '<option value="' + k + '"' + (cv.ratio === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
           '<span class="desk-badge ready" id="fb-ratio-badge">' + esc({ '4:5': 'DỌC 4:5', '1:1': 'VUÔNG 1:1', '4:3': 'NGANG 4:3', '9:16': 'DỌC 9:16' }[cv.ratio] || cv.ratio) + '</span>' +
           '<label class="desk-chk-item"><input type="checkbox" id="fb-ai-inc-sr"' + (fbStudioState.aiIncludeShowroom ? ' checked' : '') + '><span>Gắn ngữ cảnh ' + esc(activeSr?.name || 'TOPCOM') + '</span></label>' +
-          '<button type="button" class="desk-btn sm primary" id="fb-gen-ai-img"' + (fbStudioState.aiImaging ? ' disabled' : '') + '>' + (fbStudioState.aiImaging ? 'Đang tạo ảnh AI…' : 'Tạo ảnh AI ngay (Codex)') + '</button>' +
+          '<button type="button" class="desk-btn primary" id="fb-gen-ai-img"' + (fbStudioState.aiImaging ? ' disabled' : '') + '>' + (fbStudioState.aiImaging ? 'Đang tạo ảnh AI…' : 'Tạo ảnh ngay') + '</button>' +
         '</div>' +
         (fbStudioState.aiImage ? '<div class="fb-ai-img-preview" style="display:grid;gap:10px;justify-items:center;padding-top:10px;border-top:1px solid var(--desk-border)">' + (fbStudioState.aiImage.referenceCount ? '<span class="desk-meta">Đã tham chiếu ' + esc(fbStudioState.aiImage.referenceCount) + ' ảnh: ' + esc((fbStudioState.aiImage.references || []).join(', ')) + '</span>' : '') + '<img src="' + esc(fbStudioState.aiImage.url) + '" alt="Ảnh Facebook AI"><div class="desk-toolbar"><a class="desk-btn sm primary" download="topcom-ai.png" href="' + esc(fbStudioState.aiImage.url) + '">Tải ảnh PNG</a><label class="desk-chk-item"><input type="checkbox" id="fb-attach-ai"' + (fbStudioState.attachAiImage ? ' checked' : '') + '><span>Đính kèm khi lưu bài</span></label></div>' + feedbackBox + '</div>' : '') +
       '</div>';
@@ -1091,8 +1153,9 @@ function fbRenderStudio(v) {
         '<div class="fb-canvas-stage">' +
           '<canvas id="fb-poster-canvas"></canvas>' +
           '<div class="desk-toolbar" style="flex-wrap:wrap;justify-content:center">' +
-            '<button type="button" class="desk-btn sm primary" id="fb-dl-png">Tải ảnh PNG</button>' +
-            '<button type="button" class="desk-btn sm" id="fb-switch-ai">Chuyển sang tạo AI tự do</button>' +
+            '<button type="button" class="desk-btn sm primary" id="fb-use-canvas-img">Dùng ảnh Canvas này cho bài</button>' +
+            '<button type="button" class="desk-btn sm" id="fb-dl-png">Tải ảnh PNG</button>' +
+            '<button type="button" class="desk-btn sm" id="fb-switch-ai">Chuyển sang tạo AI</button>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -1169,10 +1232,10 @@ function fbRenderLoadingOverlay() {
   let title = '', desc = '';
   if (fbStudioState.generating) {
     title = 'Đang viết 3 phương án bài…';
-    desc = 'Codex CLI đang phân tích chủ đề & giọng văn TOPCOM. Vui lòng chờ khoảng 10–25 giây…';
+    desc = `${fbTaskAiLabel('fb_write')} đang phân tích chủ đề & giọng văn TOPCOM. Vui lòng chờ khoảng 10–25 giây…`;
   } else if (fbStudioState.briefing) {
     title = 'Đang tạo Brief ảnh sáng tạo…';
-    desc = 'Codex CLI đang xây dựng bố cục & mô tả ảnh theo style thiết kế đã học…';
+    desc = `${fbTaskAiLabel('fb_brief')} đang xây dựng bố cục & mô tả ảnh theo style thiết kế đã học…`;
   } else if (fbStudioState.aiImaging) {
     title = 'Đang tạo ảnh AI…';
     desc = 'Codex CLI đang dựng hình ảnh. Quá trình thường mất 20–45 giây, vui lòng không chuyển trang…';
@@ -1602,7 +1665,7 @@ function fbBindEvents(v) {
         audience: fbStudioState.audience,
         extraNotes: fbStudioState.extraNotes,
       });
-      fbStudioState.result = r; fbStudioState.variantIdx = 0;
+      fbStudioState.result = r; fbStudioState.resultFingerprint = fbInputFingerprint(); fbStudioState.variantIdx = 0;
       fbToast('Đã tạo 3 phương án bài viết. Chọn bài ưng ý rồi sang Bước 3.', 'success');
     } catch (e) { fbToast(e.message, 'error'); }
     finally { fbStudioState.generating = false; rerender(); }
@@ -1610,6 +1673,8 @@ function fbBindEvents(v) {
 
   const genBtn = v.querySelector('#fb-generate');
   if (genBtn) genBtn.onclick = runGeneratePosts;
+  const regenStale = v.querySelector('#fb-regen-stale');
+  if (regenStale) regenStale.onclick = runGeneratePosts;
   const nextWriteBtn = v.querySelector('#fb-next-write');
   if (nextWriteBtn) nextWriteBtn.onclick = () => {
     const hasExisting = Boolean(fbStudioState.result?.variants?.length);
@@ -1649,7 +1714,7 @@ function fbBindEvents(v) {
         fbStudioState.canvas.subline = br.subline || fbStudioState.canvas.subline;
         fbStudioState.canvas.handwritingLine = br.handwritingLine || '';
         if (br.benefits?.length) fbStudioState.canvas.benefits = br.benefits.join('\n');
-        if (br.promptWithText) fbStudioState.aiPrompt = br.promptWithText;
+        if (br.promptWithText) { fbStudioState.aiPrompt = br.promptWithText; fbStudioState.briefMode = 'withText'; }
       }
       fbToast(br?.artDirection ? `Đã tạo Brief ảnh: ${br.artDirection}` : 'Đã tạo Brief ảnh sáng tạo.', 'success');
     } catch (e) { fbToast(e.message, 'error'); }
@@ -1670,11 +1735,48 @@ function fbBindEvents(v) {
 
   v.querySelectorAll('[data-fb-vidx]').forEach(b => b.onclick = () => { fbStudioState.variantIdx = Number(b.dataset.fbVidx); rerender(); });
   const editTitle = v.querySelector('#fb-edit-title');
-  if (editTitle) editTitle.oninput = () => { const vr = fbStudioState.result?.variants?.[fbStudioState.variantIdx]; if (vr) vr.headline = editTitle.value; };
   const draftBody = v.querySelector('#fb-draft-body');
+  const normLine = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (editTitle && draftBody) {
+    // Remember if line 0 starts as the headline so clearing & retyping (or fill()) still keeps body synced
+    const initLines = String(draftBody.value || '').split('\n');
+    const initIdx = initLines.findIndex(ln => ln.trim());
+    const initMatch = initIdx >= 0 && normLine(initLines[initIdx]) === normLine(editTitle.value);
+    editTitle.dataset.hookLineIdx = initMatch ? String(initIdx) : '';
+  }
+  if (editTitle) editTitle.oninput = () => {
+    const vr = fbStudioState.result?.variants?.[fbStudioState.variantIdx];
+    if (!vr) return;
+    const next = editTitle.value;
+    vr.headline = next;
+    if (draftBody && editTitle.dataset.hookLineIdx !== '') {
+      const idx = Number(editTitle.dataset.hookLineIdx);
+      const lines = String(draftBody.value || '').split('\n');
+      if (idx >= 0 && idx < lines.length) {
+        lines[idx] = next.trim();
+        const synced = lines.join('\n');
+        draftBody.value = synced;
+        vr.body = synced;
+        const cc = v.querySelector('#fb-char-count');
+        if (cc) cc.textContent = synced.length + ' ký tự';
+        const prevEl = v.querySelector('#fb-preview-body');
+        if (prevEl) prevEl.textContent = synced;
+      }
+    }
+  };
   if (draftBody) draftBody.oninput = () => {
     const vr = fbStudioState.result?.variants?.[fbStudioState.variantIdx];
-    if (vr) vr.body = draftBody.value;
+    if (vr) {
+      vr.body = draftBody.value;
+      const lines = draftBody.value.split('\n');
+      const idx = lines.findIndex(ln => ln.trim());
+      const firstLine = idx >= 0 ? lines[idx].trim() : '';
+      if (editTitle && editTitle.dataset.hookLineIdx !== '' && firstLine && firstLine.length <= 240 && document.activeElement !== editTitle) {
+        vr.headline = firstLine;
+        editTitle.value = firstLine;
+        editTitle.dataset.hookLineIdx = String(idx);
+      }
+    }
     const cc = v.querySelector('#fb-char-count');
     if (cc) cc.textContent = draftBody.value.length + ' ký tự';
     const prev = v.querySelector('#fb-preview-body');
@@ -1727,6 +1829,8 @@ function fbBindEvents(v) {
   if (openSaved && fbStudioState.savedArticle?.id) openSaved.onclick = () => openContent(fbStudioState.savedArticle.id);
   const resetTop = v.querySelector('#fb-reset-top');
   if (resetTop) resetTop.onclick = () => {
+    const hasUnsaved = (Boolean(fbStudioState.result?.variants?.length) || Boolean(fbStudioState.aiImage)) && !fbStudioState.savedArticle;
+    if (hasUnsaved && !confirm('Bài đang soạn chưa lưu. Bạn chắc chắn muốn tạo bài mới và bỏ bản nháp này?')) return;
     window.fbResetComposerState();
     fbToast('Đã làm mới Studio để soạn bài mới.', 'info');
     rerender();
@@ -1749,12 +1853,31 @@ function fbBindEvents(v) {
   if (cvUpload) cvUpload.onchange = () => { const f = cvUpload.files?.[0]; if (!f) return; const reader = new FileReader(); reader.onload = () => { fbStudioState.canvas.uploadedDataUrl = String(reader.result || ''); fbStudioState.canvas.photoSource = 'upload'; fbToast('Đã tải ảnh gốc lên để dựng/tham chiếu.', 'success'); rerender(); }; reader.readAsDataURL(f); };
   const dlPng = v.querySelector('#fb-dl-png');
   if (dlPng) dlPng.onclick = () => { const c = v.querySelector('#fb-poster-canvas'); if (!c) return; try { const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `topcom-${fbStudioState.canvas.template}-${fbStudioState.canvas.style}-${fbStudioState.canvas.ratio.replace(':', 'x')}.png`; a.click(); fbToast('Đã xuất ảnh PNG.', 'success'); } catch { fbToast('Không xuất được PNG do ảnh nguồn chặn CORS.', 'error'); } };
+  const useCanvasBtn = v.querySelector('#fb-use-canvas-img');
+  if (useCanvasBtn) useCanvasBtn.onclick = async () => {
+    const c = v.querySelector('#fb-poster-canvas');
+    if (!c) return;
+    let dataUrl = '';
+    try { dataUrl = c.toDataURL('image/png'); }
+    catch { fbToast('Không xuất được ảnh Canvas (ảnh nguồn chặn CORS).', 'error'); return; }
+    useCanvasBtn.disabled = true;
+    try {
+      const r = await fetch('/api/seo/save-image', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw Error(j.error || ('HTTP ' + r.status));
+      fbStudioState.aiImage = { file: j.file, url: j.url, referenceCount: 0, references: ['Ảnh dựng Canvas'] };
+      fbStudioState.attachAiImage = true;
+      fbToast('Đã đính kèm ảnh Canvas vào bài — sang Bước 4 để lưu.', 'success');
+      rerender();
+    } catch (e) { fbToast(e.message, 'error'); }
+    finally { useCanvasBtn.disabled = false; }
+  };
 
   // Free-form AI image bindings
   const useBrief = v.querySelector('#fb-use-brief');
-  if (useBrief) useBrief.onclick = () => { fbStudioState.aiPrompt = (fbStudioState.imageBrief || fbStudioState.result?.imageBrief)?.promptWithText || ''; fbStudioState.imageMode = 'ai'; fbToast('Đã nạp Brief có chữ vào ô mô tả AI.', 'info'); rerender(); };
+  if (useBrief) useBrief.onclick = () => { fbStudioState.briefMode = 'withText'; fbStudioState.aiPrompt = (fbStudioState.imageBrief || fbStudioState.result?.imageBrief)?.promptWithText || ''; fbStudioState.imageMode = 'ai'; fbToast('Đã chọn mô tả có chữ (poster).', 'info'); rerender(); };
   const useBriefNoText = v.querySelector('#fb-use-brief-notext');
-  if (useBriefNoText) useBriefNoText.onclick = () => { fbStudioState.aiPrompt = (fbStudioState.imageBrief || fbStudioState.result?.imageBrief)?.promptNoText || ''; fbStudioState.imageMode = 'ai'; fbToast('Đã nạp Brief không chữ vào ô mô tả AI.', 'info'); rerender(); };
+  if (useBriefNoText) useBriefNoText.onclick = () => { fbStudioState.briefMode = 'noText'; fbStudioState.aiPrompt = (fbStudioState.imageBrief || fbStudioState.result?.imageBrief)?.promptNoText || ''; fbStudioState.imageMode = 'ai'; fbToast('Đã chọn mô tả không chữ (ảnh sạch).', 'info'); rerender(); };
   v.querySelectorAll('[data-fb-aichip]').forEach(b => b.onclick = () => {
     const ch = b.dataset.fbAichip;
     fbStudioState.aiPrompt = fbStudioState.aiPrompt.trim() ? fbStudioState.aiPrompt.trim() + ', ' + ch : ch;
@@ -1952,7 +2075,9 @@ window.fbResetComposerState = function() {
   fbStudioState.extraNotes = '';
   fbStudioState.catFields = {};
   fbStudioState.result = null;
+  fbStudioState.resultFingerprint = '';
   fbStudioState.imageBrief = null;
+  fbStudioState.briefMode = 'withText';
   fbStudioState.variantIdx = 0;
   fbStudioState.savedArticle = null;
   fbStudioState.editingArticle = null;

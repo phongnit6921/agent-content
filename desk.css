@@ -1001,6 +1001,22 @@
 @media(max-width:600px){
   .seo-two-col{grid-template-columns:1fr}
 }
+/* AI Settings Page */
+.ai-provider-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ai-provider-card{display:grid;gap:12px;padding:16px;border-radius:12px;border:1px solid var(--desk-border-strong);background:var(--desk-elev);min-width:0}
+.ai-provider-card.is-off{opacity:.72;background:var(--desk-well)}
+.ai-provider-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ai-switch{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;cursor:pointer;user-select:none}
+.ai-switch input{width:16px;height:16px;accent-color:var(--accent)}
+.ai-task-list{display:grid}
+.ai-task-row{display:grid;grid-template-columns:minmax(220px,1fr) minmax(240px,360px);gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid var(--desk-border)}
+.ai-task-row:last-child{border-bottom:0}
+.ai-task-info{display:grid;gap:2px;min-width:0}
+.ai-task-info strong{font-size:13px;color:var(--ink)}
+.ai-quota-mini{display:grid;gap:5px;padding:9px 11px;border-radius:8px;background:var(--desk-well);border:1px solid var(--desk-border);font-size:12px}
+@media(max-width:860px){
+  .ai-provider-grid,.ai-task-row{grid-template-columns:1fr}
+}
 @media(max-width:960px){
   .fb-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}
   .fb-variant-split,.fb-edit-split,.fb-cat-fields{grid-template-columns:1fr}

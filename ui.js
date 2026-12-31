@@ -7,6 +7,7 @@ const paths = {
   book:'<path d="M12 6c-3-3-7-3-10-2v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-3-1-7-1-10 2Zm0 0v15"/>',
   layers:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
   moon:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/>',
   brand:'<path d="M5 17V7l7 10V7m3 0h4m-4 5h4m-4 5h4"/>'
@@ -90,16 +91,28 @@ function initQuotaWidget(){
     pop.style.top='auto';
   }
   function render(q){
-    const cdx=q?.codex;
+    const anti=q?.antigravity, cdx=q?.codex;
+    const aRem=anti?.quota?.fiveHour?.remainingPercent??null;
     const cRem=cdx?.quota?.fiveHour?.remainingPercent??null;
-    const cTone=quotaTone(cRem);
-    slot.innerHTML=
-      '<div class="quota-box" tabindex="0" aria-label="Hạn mức Codex">'+
-        '<div class="quota-row" title="Codex'+(cRem!=null?' · còn '+cRem+'% (5 giờ)':'')+'"><span class="quota-ico cdx">'+CDX_LOGO+(cdx?.active?'<i class="quota-dot"></i>':'')+'</span><div class="quota-track"><div class="quota-fill '+cTone+'" style="width:'+(cRem??0)+'%"></div></div><span class="quota-pct '+cTone+'">'+(cRem!=null?cRem+'%':'--')+'</span></div>'+
-      '</div>';
+    const aTone=quotaTone(aRem), cTone=quotaTone(cRem);
+    const extra=Array.isArray(anti?.quota?.groups)?anti.quota.groups.find(g=>!/gemini/i.test(String(g?.name||''))):null;
+    const agyRow=anti?.configuredEnabled!==false
+      ? '<div class="quota-row" title="Antigravity'+(aRem!=null?' · còn '+aRem+'% (5 giờ)':'')+'"><span class="quota-ico agy">'+AGY_LOGO+(anti?.active?'<i class="quota-dot"></i>':'')+'</span><div class="quota-track"><div class="quota-fill '+aTone+'" style="width:'+(aRem??0)+'%"></div></div><span class="quota-pct '+aTone+'">'+(aRem!=null?aRem+'%':'--')+'</span></div>'
+      : '';
+    const cdxRow=cdx?.configuredEnabled!==false
+      ? '<div class="quota-row" title="Codex'+(cRem!=null?' · còn '+cRem+'% (5 giờ)':'')+'"><span class="quota-ico cdx">'+CDX_LOGO+(cdx?.active?'<i class="quota-dot"></i>':'')+'</span><div class="quota-track"><div class="quota-fill '+cTone+'" style="width:'+(cRem??0)+'%"></div></div><span class="quota-pct '+cTone+'">'+(cRem!=null?cRem+'%':'--')+'</span></div>'
+      : '';
+    slot.innerHTML='<div class="quota-box" tabindex="0" aria-label="Hạn mức Antigravity và Codex">'+(agyRow||'')+(cdxRow||'')+'</div>';
     pop.innerHTML=
       '<div class="quota-sec">'+
-        '<div class="quota-head"><strong><span style="color:#059669">'+CDX_LOGO+'</span>Codex</strong><div class="quota-tags">'+(cdx?.quota?.plan?'<span class="quota-tag plan">'+qEsc(cdx.quota.plan)+'</span>':'')+(cdx?.active?'<span class="quota-tag active">Đang dùng</span>':'<span class="quota-tag idle">'+(cdx?.enabled?'Sẵn sàng':'Chưa bật')+'</span>')+'</div></div>'+
+        '<div class="quota-head"><strong><span style="color:#2563eb">'+AGY_LOGO+'</span>Antigravity</strong><div class="quota-tags">'+(anti?.active?'<span class="quota-tag active">Đang dùng</span>':(anti?.configuredEnabled===false?'<span class="quota-tag idle">Đã tắt</span>':'<span class="quota-tag idle">'+(anti?.enabled?'Sẵn sàng':'Chưa bật')+'</span>'))+'</div></div>'+
+        '<p class="quota-model">Model: <b>'+qEsc(anti?.activeModelLabel||'gemini-helium-medium')+'</b></p>'+
+        quotaWinHtml('5 giờ (Gemini)',anti?.quota?.fiveHour)+
+        quotaWinHtml('Tuần (Gemini)',anti?.quota?.weekly)+
+        (extra?.weekly?'<div class="quota-extra"><span>'+qEsc(extra.name)+' (tuần)</span><strong class="quota-pct '+quotaTone(extra.weekly.remainingPercent)+'" style="width:auto">còn '+extra.weekly.remainingPercent+'%</strong></div>':'')+
+      '</div>'+
+      '<div class="quota-sec">'+
+        '<div class="quota-head"><strong><span style="color:#059669">'+CDX_LOGO+'</span>Codex</strong><div class="quota-tags">'+(cdx?.quota?.plan?'<span class="quota-tag plan">'+qEsc(cdx.quota.plan)+'</span>':'')+(cdx?.active?'<span class="quota-tag active">Đang dùng</span>':(cdx?.configuredEnabled===false?'<span class="quota-tag idle">Đã tắt</span>':'<span class="quota-tag idle">'+(cdx?.enabled?'Sẵn sàng':'Chưa bật')+'</span>'))+'</div></div>'+
         '<p class="quota-model">Model: <b>'+qEsc(cdx?.activeModelLabel||'default')+'</b></p>'+
         quotaWinHtml('5 giờ',cdx?.quota?.fiveHour)+
         quotaWinHtml('Tuần (7 ngày)',cdx?.quota?.weekly)+
@@ -110,13 +123,19 @@ function initQuotaWidget(){
     box.onmouseenter=show;box.onfocus=show;box.onmouseleave=hide;box.onblur=hide;
     pop.onmouseenter=()=>clearTimeout(hideTimer);pop.onmouseleave=hide;
   }
-  async function load(){
-    try{const r=await fetch('/api/quota');if(r.ok)render(await r.json())}catch{}
+  async function load(force=false){
+    try{const r=await fetch('/api/quota'+(force?'?refresh=1':''));if(r.ok)render(await r.json())}catch{}
   }
+  window.refreshQuotaWidget=load;
   load();
-  setInterval(load,60000);
+  setInterval(()=>load(false),60000);
 }
 
+/* UUID helper that works on plain HTTP LAN URLs where crypto.randomUUID is unavailable */
+function safeUuid(){
+  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16)});
+}
 /* Global corner toast popup: 5s draining color bar on top, close × button, pause on hover/focus */
 function showToast(message,type='info',durationMs=5000){
   const text=String(message||'').trim();

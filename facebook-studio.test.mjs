@@ -78,7 +78,8 @@ test('1. khởi tạo schema và seed sẵn 2 showroom TOPCOM + 1 nguồn Facebo
     assert.equal(st.sources.length, 1);
     assert.equal(st.sources[0].url, 'https://www.facebook.com/piaggio.topcom.tayson');
     assert.equal(st.sources[0].status, 'pending');
-    assert.equal(st.categories.length, 7);
+    assert.equal(st.categories.length, 8);
+    assert.ok(st.categories.some(c => c.key === 'lai_thu'));
   } finally { f.cleanup(); }
 });
 

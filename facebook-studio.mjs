@@ -9,7 +9,8 @@ export const FB_CATEGORIES = [
   { key: 'dich_vu', label: 'Dịch vụ & Xưởng', desc: 'Bảo dưỡng, sơn xe chính hãng, cứu hộ 24/7' },
   { key: 'phu_kien', label: 'Phụ kiện & Phụ tùng', desc: 'Khung bảo vệ, lốp, phụ tùng chính hãng' },
   { key: 'ban_giao', label: 'Lễ bàn giao & Tri ân', desc: 'Bàn giao xe khách hàng, cảm ơn cuối tuần' },
-  { key: 'khuyen_mai', label: 'Khuyến mãi & Sự kiện', desc: 'Ưu đãi có thời hạn, lễ hội, mời lái thử' },
+  { key: 'khuyen_mai', label: 'Khuyến mãi & Sự kiện', desc: 'Ưu đãi có thời hạn, lễ hội, chương trình tri ân' },
+  { key: 'lai_thu', label: 'Giới thiệu lái thử', desc: 'Mời khách trải nghiệm thực tế xe tại showroom hoặc sự kiện lái thử' },
   { key: 'reels_live', label: 'Reels & Livestream', desc: 'Hook 3 giây đầu, kịch bản ngắn & caption' },
   { key: 'kien_thuc', label: 'Kiến thức chăm xe', desc: 'Mẹo bảo dưỡng, phân biệt chính hãng, an toàn' },
 ];
@@ -1575,7 +1576,7 @@ CREATE TABLE IF NOT EXISTS fb_design_style(
     const r = await runTextEngine([
       { role: 'system', content: 'Bạn là Art Director phân tích phong cách thiết kế từ ảnh mẫu để tạo Skill thị giác tái sử dụng. Chỉ trả JSON thuần khớp schema, không đọc file hay chạy lệnh.' },
       { role: 'user', content: prompt },
-    ], undefined, undefined, { jsonSchema: DESIGN_STYLE_SCHEMA, images: imagePaths });
+    ], undefined, undefined, { taskKey: 'fb_design', jsonSchema: DESIGN_STYLE_SCHEMA, images: imagePaths });
     logUsage('fb-design-style', r.model || cliModel, r.usage);
     const parsed = parseAiJson(r.text);
     const arr = (x, max = 6) => Array.isArray(x) ? x.slice(0, max).map(v => String(v || '').trim().slice(0, 220)).filter(Boolean) : [];
@@ -1621,7 +1622,7 @@ CREATE TABLE IF NOT EXISTS fb_design_style(
     const r = await runTextEngine([
       { role: 'system', content: 'Bạn là biên tập viên phân tích văn phong Facebook để tạo Skill tái sử dụng. Chỉ học văn phong, bố cục và quy tắc viết; tuyệt đối không cố định nội dung cụ thể. Chỉ trả JSON thuần.' },
       { role: 'user', content: prompt },
-    ], undefined, undefined, { jsonSchema: STYLE_GUIDE_SCHEMA });
+    ], undefined, undefined, { taskKey: 'fb_voice', jsonSchema: STYLE_GUIDE_SCHEMA });
     logUsage('fb-style-guide', r.model || cliModel, r.usage);
     const parsed = parseAiJson(r.text);
     const contentTypeRules = Array.isArray(parsed.contentTypeRules)
@@ -1766,7 +1767,7 @@ CREATE TABLE IF NOT EXISTS fb_design_style(
     const r = await runTextEngine([
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
-    ], undefined, undefined, { jsonSchema: FACEBOOK_PACK_SCHEMA });
+    ], undefined, undefined, { taskKey: 'fb_write', jsonSchema: FACEBOOK_PACK_SCHEMA });
     logUsage('fb-studio-generate', r.model || cliModel, r.usage);
 
     const parsed = parseAiJson(r.text);
@@ -1907,7 +1908,7 @@ CREATE TABLE IF NOT EXISTS fb_design_style(
       const r = await runTextEngine([
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
-      ], undefined, undefined, { jsonSchema: IMAGE_BRIEF_SCHEMA, images: refFiles.length ? refFiles : undefined });
+      ], undefined, undefined, { taskKey: 'fb_brief', jsonSchema: IMAGE_BRIEF_SCHEMA, images: refFiles.length ? refFiles : undefined });
       logUsage('fb-studio-brief', r.model || cliModel, r.usage);
 
       const b = parseAiJson(r.text);

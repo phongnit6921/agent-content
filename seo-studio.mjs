@@ -510,7 +510,7 @@ CREATE TABLE IF NOT EXISTS seo_wp_taxonomies(
     const r = await runTextEngine([
       { role: 'system', content: 'Bạn là Art Director phân tích phong cách thumbnail SEO Website để tạo Skill thị giác tái sử dụng. Chỉ trả JSON thuần khớp schema, không đọc file hay chạy lệnh.' },
       { role: 'user', content: prompt },
-    ], undefined, undefined, { jsonSchema: SEO_DESIGN_STYLE_SCHEMA, images: imagePaths });
+    ], undefined, undefined, { taskKey: 'seo_design', jsonSchema: SEO_DESIGN_STYLE_SCHEMA, images: imagePaths });
     logUsage('seo-design-style', r.model || cliModel, r.usage);
     const parsed = parseAiJson(r.text);
     const arr = (x, max = 6) => Array.isArray(x) ? x.slice(0, max).map(v => String(v || '').trim().slice(0, 220)).filter(Boolean) : [];
@@ -839,7 +839,7 @@ CREATE TABLE IF NOT EXISTS seo_wp_taxonomies(
     const r = await runTextEngine([
       { role: 'system', content: 'Bạn là biên tập viên SEO phân tích văn phong bài dài để tạo Skill tái sử dụng. Chỉ học giọng văn, cấu trúc và quy tắc; không cố định nội dung. Chỉ trả JSON thuần.' },
       { role: 'user', content: prompt },
-    ], undefined, undefined, { jsonSchema: SEO_STYLE_SCHEMA });
+    ], undefined, undefined, { taskKey: 'seo_voice', jsonSchema: SEO_STYLE_SCHEMA });
     logUsage('seo-style-guide', r.model || cliModel, r.usage);
     const p = parseAiJson(r.text);
     const arr = (x, max = 6) => Array.isArray(x) ? x.slice(0, max).map(v => String(v || '').trim().slice(0, 220)).filter(Boolean) : [];
@@ -935,7 +935,7 @@ CREATE TABLE IF NOT EXISTS seo_wp_taxonomies(
     const r = await runTextEngine([
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
-    ], undefined, undefined, { jsonSchema: SEO_ARTICLE_SCHEMA });
+    ], undefined, undefined, { taskKey: 'seo_write', jsonSchema: SEO_ARTICLE_SCHEMA });
     logUsage('seo-studio-generate', r.model || cliModel, r.usage);
     const p = parseAiJson(r.text);
     const article = {

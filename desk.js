@@ -1,5 +1,5 @@
 /* TOPCOM Desk - editorial dashboard, Hermes Leader, Knowledge & safe renderers */
-const DESK_PAGES = new Set(['Tổng quan','Leader','Viết bài Facebook','Viết bài SEO','Công việc','Đội ngũ','Kế hoạch','Kênh & Social','Kho tri thức']);
+const DESK_PAGES = new Set(['Tổng quan','Leader','Viết bài Facebook','Viết bài SEO','Công việc','Đội ngũ','Kế hoạch','Kênh & Social','Kho tri thức','Cài đặt']);
 const DESK_ROLES = [
   { key:'Leader', desc:'Tiếp nhận, tra cứu, tư vấn trực tiếp và điều phối công việc TOPCOM.' },
   { key:'Nghiên cứu', desc:'Tổng hợp dữ liệu nội bộ, từ khóa, dàn ý và brief SEO.' },
@@ -764,7 +764,8 @@ async function desk(p, v){
       'Đội ngũ':'Leader và ba chuyên viên · 5 bước xử lý',
       'Kế hoạch':'Danh sách mục tiêu SEO và bài viết liên quan',
       'Kênh & Social':'Kết nối trực tiếp website, Google và các kênh social của TOPCOM',
-      'Kho tri thức':'DNA thương hiệu, kỹ năng SEO, vai trò agent và tài liệu'
+      'Kho tri thức':'DNA thương hiệu, kỹ năng SEO, vai trò agent và tài liệu',
+      'Cài đặt':'Quản lý nhà cung cấp AI (Codex / Antigravity) và phân công model theo tác vụ'
     })[p] || 'Dữ liệu TOPCOM';
   }
   if(p === 'Viết bài Facebook' && typeof deskFacebookStudio === 'function'){
@@ -791,6 +792,8 @@ async function desk(p, v){
       reqs.push(api('social').catch(() => null));
     } else if(p === 'Kho tri thức'){
       reqs.push(api('fb/state').catch(() => null));
+    } else if(p === 'Cài đặt'){
+      reqs.push(api('ai-settings').catch(() => null));
     }
     const res = await Promise.all(reqs);
     if(seq !== deskState.renderSeq || page !== p || !v.isConnected) return;
@@ -809,6 +812,8 @@ async function desk(p, v){
       deskState.social = res[1] || null;
     } else if(p === 'Kho tri thức'){
       deskState.fbState = res[1] || null;
+    } else if(p === 'Cài đặt'){
+      deskState.aiSettingsData = res[1] || null;
     }
     if(p === 'Viết bài Facebook' && typeof deskFacebookStudio === 'function'){
     deskFacebookStudio(v);
@@ -837,6 +842,7 @@ function deskRenderCurrent(v, partial){
   else if(page === 'Kế hoạch') deskPlans(v);
   else if(page === 'Kênh & Social') deskSocial(v);
   else if(page === 'Kho tri thức') deskKnowledge(v);
+  else if(page === 'Cài đặt') deskSettings(v);
 }
 
 function deskFmtNum(n){
@@ -1365,7 +1371,7 @@ function deskLeader(v, partial){
   };
   const newBtn = el('dk-new');
   if(newBtn) newBtn.onclick = () => {
-    session = crypto.randomUUID();
+    session = typeof safeUuid === 'function' ? safeUuid() : (crypto?.randomUUID?.() || String(Date.now()));
     localStorage.setItem('topcom-session', session);
     selected = null; deskState.chatContentId = null; deskState.chatContentTitle = ''; deskState.messages = []; deskState.chatDraft = ''; deskState.composerError = ''; deskState.showThreadsMobile = false;
     desk('Leader', v);
@@ -1637,7 +1643,7 @@ function deskTeam(v){
       '</section>' +
       editorHtml +
       (t?.lastError ? '<div class="desk-note" style="color:var(--desk-err-ink)">Lỗi gần nhất (' + esc(stamp(t.lastError.at)) + '): ' + esc(t.lastError.message) + '</div>' : '') +
-      '<div class="desk-note">Nguyên tắc vận hành: Toàn bộ hội thoại Leader, viết bài Facebook/SEO, giao việc nhóm và tạo ảnh đều chạy qua Codex CLI. Leader tự động điều phối team khi bạn giao việc cần thực thi.</div>' +
+      '<div class="desk-note">Nguyên tắc vận hành: Hỗ trợ chạy song song <strong>Codex CLI</strong> và <strong>Antigravity CLI</strong>. Bạn bật/tắt nhà cung cấp và chọn model riêng cho từng tác vụ ở mục <strong>Cài đặt</strong> (riêng phân tích ảnh mẫu và tạo ảnh AI ưu tiên Codex CLI).</div>' +
     '</div>';
 
   deskBindCommon(v, v);
@@ -2367,4 +2373,152 @@ function deskKnowledge(v){
     } catch(err){ if(typeof showToast === 'function') showToast(err.message, 'error'); }
     finally { if(btn) btn.disabled = false; }
   };
+}
+
+/* 8. Cài đặt AI & phân công model */
+function deskSettings(v){
+  const payload = deskState.aiSettingsData;
+  if(!payload){
+    v.innerHTML = '<div class="desk"><div class="desk-note">Đang tải cài đặt AI, danh sách model và hạn mức…</div></div>';
+    return;
+  }
+  const st = payload.settings || { providers: { codex: { enabled: true, defaultModel: 'default' }, antigravity: { enabled: true, defaultModel: 'gemini-helium-medium' } }, tasks: {} };
+  const pCdx = payload.providers?.codex || {};
+  const pAgy = payload.providers?.antigravity || {};
+  const cdxModels = payload.models?.codex || [{ id: 'default', label: 'Mặc định tài khoản (~/.codex)' }];
+  const agyModels = payload.models?.antigravity || [];
+  const tasksMeta = payload.tasksMeta || [];
+
+  const qLine = (label, win) => {
+    if(!win || win.remainingPercent == null) return '';
+    return '<div style="display:flex;justify-content:space-between;gap:8px"><span>' + esc(label) + '</span><strong>còn ' + esc(win.remainingPercent) + '%</strong></div>';
+  };
+  const agyExtra = Array.isArray(pAgy.quota?.groups) ? pAgy.quota.groups.find(g => !/gemini/i.test(String(g?.name || ''))) : null;
+  const agyQuotaHtml = '<div class="ai-quota-mini">' +
+    (qLine('5 giờ (Gemini)', pAgy.quota?.fiveHour) + qLine('Tuần (Gemini)', pAgy.quota?.weekly) + (agyExtra?.weekly ? qLine(agyExtra.name + ' (tuần)', agyExtra.weekly) : '') || '<span class="desk-meta">Chưa đọc được hạn mức Antigravity</span>') +
+  '</div>';
+  const cdxQuotaHtml = '<div class="ai-quota-mini">' +
+    (qLine('5 giờ (' + (pCdx.quota?.plan || 'Codex') + ')', pCdx.quota?.fiveHour) + qLine('Tuần (7 ngày)', pCdx.quota?.weekly) || '<span class="desk-meta">Chưa đọc được hạn mức Codex</span>') +
+  '</div>';
+
+  const makeModelOptions = (selectedVal, { codexOnly = false, includeDefault = true } = {}) => {
+    const defOpt = includeDefault ? '<option value=""' + (!selectedVal ? ' selected' : '') + '>Mặc định (ưu tiên provider đang bật)</option>' : '';
+    const cdxGroup = '<optgroup label="Codex CLI">' + cdxModels.map(m => {
+      const val = 'codex:' + m.id;
+      return '<option value="' + esc(val) + '"' + (selectedVal === val ? ' selected' : '') + '>Codex · ' + esc(m.label) + '</option>';
+    }).join('') + '</optgroup>';
+    const agyGroup = (!codexOnly && agyModels.length)
+      ? '<optgroup label="Antigravity CLI (agy)">' + agyModels.map(m => {
+          const val = 'agy:' + m.id;
+          return '<option value="' + esc(val) + '"' + (selectedVal === val ? ' selected' : '') + '>Antigravity · ' + esc(m.label) + '</option>';
+        }).join('') + '</optgroup>'
+      : '';
+    return defOpt + cdxGroup + agyGroup;
+  };
+
+  const taskRows = tasksMeta.map(t => {
+    const curVal = st.tasks?.[t.key] || '';
+    const note = t.codexOnly ? ' · Khóa Codex (image_gen)' : (t.needsVision ? ' · Tự chuyển Codex khi gửi ảnh' : '');
+    return '<div class="ai-task-row">' +
+      '<div class="ai-task-info"><strong>' + esc(t.label) + '</strong><span class="desk-meta">' + esc(t.desc) + esc(note) + '</span></div>' +
+      '<select class="desk-select" data-ai-task="' + esc(t.key) + '"' + (t.codexOnly ? ' data-codex-only="1"' : '') + '>' +
+        makeModelOptions(curVal, { codexOnly: Boolean(t.codexOnly), includeDefault: !t.codexOnly }) +
+      '</select>' +
+    '</div>';
+  }).join('');
+
+  v.innerHTML = '<div class="desk">' +
+    '<div class="ai-provider-grid">' +
+      '<article class="ai-provider-card' + (st.providers.codex.enabled ? '' : ' is-off') + '" id="ai-card-codex">' +
+        '<div class="ai-provider-head">' +
+          '<div><h3 style="margin:0;font-size:16px">Codex CLI</h3><div class="desk-meta">Model máy: ' + esc(pCdx.model || 'default') + ' · Hỗ trợ vision &amp; tạo ảnh</div></div>' +
+          '<label class="ai-switch"><input type="checkbox" id="ai-cdx-on"' + (st.providers.codex.enabled ? ' checked' : '') + '><span>Bật</span></label>' +
+        '</div>' +
+        '<div class="desk-toolbar" style="justify-content:space-between;flex-wrap:wrap"><span class="desk-badge ' + (pCdx.online ? 'ready' : 'stopped') + '">' + (pCdx.online ? 'Đã đăng nhập' : 'Chưa đăng nhập') + '</span><button type="button" class="desk-btn sm" data-ai-test="codex">Kiểm tra thử</button></div>' +
+        cdxQuotaHtml +
+        '<div class="fb-field"><label class="fb-field-label" for="ai-cdx-model">Model mặc định</label><select class="desk-select" id="ai-cdx-model">' +
+          cdxModels.map(m => '<option value="' + esc(m.id) + '"' + (st.providers.codex.defaultModel === m.id ? ' selected' : '') + '>' + esc(m.label) + '</option>').join('') +
+        '</select></div>' +
+      '</article>' +
+      '<article class="ai-provider-card' + (st.providers.antigravity.enabled ? '' : ' is-off') + '" id="ai-card-agy">' +
+        '<div class="ai-provider-head">' +
+          '<div><h3 style="margin:0;font-size:16px">Antigravity CLI (agy)</h3><div class="desk-meta">' + esc(pAgy.account ? 'Tài khoản: ' + pAgy.account : (pAgy.installed ? 'Chưa đăng nhập' : 'Chưa cài agy.exe')) + '</div></div>' +
+          '<label class="ai-switch"><input type="checkbox" id="ai-agy-on"' + (st.providers.antigravity.enabled ? ' checked' : '') + '><span>Bật</span></label>' +
+        '</div>' +
+        '<div class="desk-toolbar" style="justify-content:space-between;flex-wrap:wrap"><span class="desk-badge ' + (pAgy.online ? 'ready' : 'stopped') + '">' + (pAgy.online ? 'Đã đăng nhập' : (pAgy.installed ? 'Cần agy login' : 'Chưa cài đặt')) + '</span><button type="button" class="desk-btn sm" data-ai-test="antigravity"' + (!pAgy.online ? ' disabled' : '') + '>Kiểm tra thử</button></div>' +
+        agyQuotaHtml +
+        '<div class="fb-field"><label class="fb-field-label" for="ai-agy-model">Model mặc định</label><select class="desk-select" id="ai-agy-model">' +
+          agyModels.map(m => '<option value="' + esc(m.id) + '"' + (st.providers.antigravity.defaultModel === m.id ? ' selected' : '') + '>' + esc(m.label) + '</option>').join('') +
+        '</select></div>' +
+      '</article>' +
+    '</div>' +
+    '<section class="desk-panel">' +
+      '<div class="desk-panel-head"><h3>Phân công AI theo tác vụ</h3><div class="desk-toolbar" style="flex-wrap:wrap"><button type="button" class="desk-btn sm" id="ai-refresh-btn">↻ Làm mới model &amp; quota</button><button type="button" class="desk-btn sm" id="ai-reset-btn">Đặt lại mặc định</button><button type="button" class="desk-btn sm primary" id="ai-save-btn">Lưu cài đặt</button></div></div>' +
+      '<div class="ai-task-list">' + taskRows + '</div>' +
+    '</section>' +
+    '<div class="desk-note">Gợi ý tiết kiệm hạn mức: bạn có thể giao <strong>Viết bài Facebook / SEO</strong>, <strong>Học giọng văn</strong> hoặc <strong>Hội thoại Leader</strong> sang <strong>Antigravity (Gemini Helium / Claude Sonnet)</strong>, còn <strong>Phân tích ảnh thiết kế</strong> &amp; <strong>Tạo ảnh AI</strong> giữ ở <strong>Codex</strong> để tận dụng vision &amp; <code>image_gen</code>.</div>' +
+  '</div>';
+
+  const toast = (m, t) => { if(typeof showToast === 'function') showToast(m, t || 'info'); };
+  const readDraft = () => {
+    const tasks = {};
+    v.querySelectorAll('[data-ai-task]').forEach(sel => { tasks[sel.dataset.aiTask] = sel.value; });
+    return {
+      providers: {
+        codex: { enabled: Boolean(el('ai-cdx-on')?.checked), defaultModel: el('ai-cdx-model')?.value || 'default' },
+        antigravity: { enabled: Boolean(el('ai-agy-on')?.checked), defaultModel: el('ai-agy-model')?.value || 'gemini-helium-medium' },
+      },
+      tasks,
+    };
+  };
+  el('ai-cdx-on')?.addEventListener('change', e => el('ai-card-codex')?.classList.toggle('is-off', !e.target.checked));
+  el('ai-agy-on')?.addEventListener('change', e => el('ai-card-agy')?.classList.toggle('is-off', !e.target.checked));
+
+  el('ai-refresh-btn').onclick = async () => {
+    const btn = el('ai-refresh-btn'); btn.disabled = true; btn.textContent = 'Đang làm mới…';
+    try {
+      deskState.aiSettingsData = await api('ai-settings?refresh=1');
+      if(typeof window.refreshQuotaWidget === 'function') window.refreshQuotaWidget(true);
+      toast('Đã làm mới danh sách model & hạn mức.', 'success');
+      deskSettings(v);
+    } catch(err){ toast(err.message, 'error'); btn.disabled = false; btn.textContent = '↻ Làm mới model & quota'; }
+  };
+
+  el('ai-reset-btn').onclick = () => {
+    if(el('ai-cdx-on')) el('ai-cdx-on').checked = true;
+    if(el('ai-agy-on')) el('ai-agy-on').checked = true;
+    if(el('ai-cdx-model')) el('ai-cdx-model').value = 'default';
+    if(el('ai-agy-model')) el('ai-agy-model').value = 'gemini-helium-medium';
+    v.querySelectorAll('[data-ai-task]').forEach(sel => { sel.value = sel.dataset.codexOnly ? 'codex:default' : ''; });
+    el('ai-card-codex')?.classList.remove('is-off');
+    el('ai-card-agy')?.classList.remove('is-off');
+    toast('Đã đặt lại về mặc định (bấm Lưu cài đặt để áp dụng).', 'info');
+  };
+
+  el('ai-save-btn').onclick = async () => {
+    const btn = el('ai-save-btn'); btn.disabled = true;
+    try {
+      const saved = await api('ai-settings', readDraft());
+      deskState.aiSettingsData.settings = saved;
+      if(deskState.aiSettingsData.providers?.codex) deskState.aiSettingsData.providers.codex.enabled = saved.providers.codex.enabled;
+      if(deskState.aiSettingsData.providers?.antigravity) deskState.aiSettingsData.providers.antigravity.enabled = saved.providers.antigravity.enabled;
+      if(typeof window.refreshQuotaWidget === 'function') window.refreshQuotaWidget(true);
+      toast('Đã lưu cài đặt AI & phân công tác vụ.', 'success');
+    } catch(err){ toast(err.message, 'error'); }
+    finally { btn.disabled = false; }
+  };
+
+  v.querySelectorAll('[data-ai-test]').forEach(btn => btn.onclick = async () => {
+    const prov = btn.dataset.aiTest;
+    const modelRef = prov === 'antigravity'
+      ? 'agy:' + (el('ai-agy-model')?.value || 'gemini-helium-medium')
+      : 'codex:' + (el('ai-cdx-model')?.value || 'default');
+    const prev = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Đang thử…';
+    try {
+      const r = await api('ai-settings/test', { model: modelRef });
+      toast(`${r.model} OK (${(r.latencyMs / 1000).toFixed(1)}s): "${r.reply}"`, 'success');
+    } catch(err){ toast(err.message, 'error'); }
+    finally { btn.disabled = false; btn.textContent = prev; }
+  });
 }
