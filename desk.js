@@ -1,5 +1,5 @@
 /* TOPCOM Desk - editorial dashboard, Hermes Leader, Knowledge & safe renderers */
-const DESK_PAGES = new Set(['Tổng quan','Leader','Viết bài Facebook','Viết bài SEO','Công việc','Đội ngũ','Kế hoạch','Kênh & Social','Kho tri thức','Cài đặt']);
+const DESK_PAGES = new Set(['Tổng quan','Leader','Viết bài Facebook','Công việc','Đội ngũ','Kế hoạch','Kênh & Social','Kho tri thức','Cài đặt']);
 const DESK_ROLES = [
   { key:'Leader', desc:'Tiếp nhận, tra cứu, tư vấn trực tiếp và điều phối công việc TOPCOM.' },
   { key:'Nghiên cứu', desc:'Tổng hợp dữ liệu nội bộ, từ khóa, dàn ý và brief SEO.' },
@@ -420,22 +420,25 @@ function deskRenderPlanCard(j){
   const p = j?.plan;
   if(!p || typeof p !== 'object') return '';
   const steps = Array.isArray(p.steps) ? p.steps : [];
-  const sources = Array.isArray(p.sources) ? p.sources : [];
+  const rawSources = Array.isArray(p.sources) ? p.sources : [];
+  const sources = rawSources.filter(src => !/^(GA4|GSC)\s+toàn\s+site/i.test(String(src ?? '').trim()));
   const est = Number.isFinite(Number(p.estimate)) ? '~' + deskFmtNum(p.estimate) + ' token' : '—';
   const ver = deskJobVersion(j);
+  const isSchedule = /lịch|kế hoạch|tuần|\d+\s*bài/i.test(String(p.summary || '') + ' ' + String(j.message || ''));
   return '<div class="desk-plan-card">' +
     '<div class="desk-plan-meta">' +
       '<span>Phiên bản: <strong>v' + ver + '</strong></span>' +
       '<span>Model: <strong>' + esc(p.model || '—') + '</strong></span>' +
       '<span>Ước tính: <strong>' + esc(est) + '</strong></span>' +
     '</div>' +
-    (p.summary ? '<div>' + esc(p.summary) + '</div>' : '') +
-    (steps.length ? '<div><div class="desk-meta" style="margin-bottom:2px">Các bước dự kiến (' + steps.length + ')</div><ol class="desk-plan-list">' + steps.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></div>' : '') +
-    (sources.length ? '<div><div class="desk-meta" style="margin-bottom:3px">Nguồn tham khảo (' + sources.length + ')</div><div class="desk-plan-sources">' + sources.map(src => {
+    (p.summary ? '<div class="desk-plan-summary">' + esc(p.summary) + '</div>' : '') +
+    (steps.length ? '<div><div class="desk-meta" style="margin-bottom:4px;font-weight:600">Các bước dự kiến (' + steps.length + ')</div><ol class="desk-plan-list">' + steps.map(s => '<li>' + esc(s) + '</li>').join('') + '</ol></div>' : '') +
+    (sources.length ? '<div><div class="desk-meta" style="margin-bottom:5px;font-weight:600">Nguồn tham khảo (' + sources.length + ')</div><div class="desk-plan-sources">' + sources.map(src => {
       const s = String(src ?? '').trim();
       const href = deskSafeHref(s);
       return '<span class="desk-source-chip">' + (href ? '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + esc(s) + '</a>' : esc(s)) + '</span>';
     }).join('') + '</div></div>' : '') +
+    (isSchedule ? '<div class="desk-toolbar" style="padding-top:4px"><button type="button" class="desk-btn sm" data-desk-go="Kế hoạch">Mở Kế hoạch tuần</button><button type="button" class="desk-btn sm" data-desk-go="Lịch nội dung">Mở Lịch nội dung</button></div>' : '') +
     (j.feedback ? '<div class="desk-version-fb"><strong>Góp ý cần xử lý:</strong> ' + esc(j.feedback) + '</div>' : '') +
   '</div>';
 }
@@ -684,10 +687,6 @@ async function deskSyncNow(btn, v){
     deskFacebookStudio(v);
     return;
   }
-  if(p === 'Viết bài SEO' && typeof deskSeoStudio === 'function'){
-    deskSeoStudio(v);
-    return;
-  }
   deskRenderCurrent(v, false);
   } catch(e){
     alert('Lỗi đồng bộ: ' + (e.message || 'Không thể đồng bộ'));
@@ -756,24 +755,19 @@ async function desk(p, v){
   const sub = el('sub');
   if(sub){
     sub.textContent = ({
-      'Tổng quan':'Nội dung và tiến độ biên tập',
-      'Leader':'Tư vấn trực tiếp hoặc giao việc cho đội ngũ',
-      'Viết bài Facebook':'Viết bài Facebook, nguồn học giọng văn và kho bài viết Facebook',
-      'Viết bài SEO':'Viết bài SEO Website chuẩn cấu trúc H2/H3 theo Skill SEO riêng và kho bài viết SEO',
+      'Tổng quan':'Tổng quan nội dung & tiến độ Facebook TOPCOM',
+      'Leader':'Chat trực tiếp với Agent hoặc giao việc cho đội ngũ',
+      'Viết bài Facebook':'Viết cùng Agent: chọn showroom, xe từ WordPress, tạo bài Facebook & ảnh thiết kế',
       'Công việc':'Theo dõi, dừng, thử lại và xem kết quả các tác vụ',
-      'Đội ngũ':'Leader và ba chuyên viên · 5 bước xử lý',
-      'Kế hoạch':'Danh sách mục tiêu SEO và bài viết liên quan',
-      'Kênh & Social':'Kết nối trực tiếp website, Google và các kênh social của TOPCOM',
-      'Kho tri thức':'DNA thương hiệu, kỹ năng SEO, vai trò agent và tài liệu',
+      'Đội ngũ':'Leader và các chuyên viên · 5 bước xử lý',
+      'Kế hoạch':'Danh sách mục tiêu nội dung Facebook và bài viết liên quan',
+      'Kênh & Social':'Kết nối trực tiếp Facebook Page và các kênh social của TOPCOM',
+      'Kho tri thức':'Giọng văn thương hiệu, ảnh mẫu, vai trò agent và tài liệu',
       'Cài đặt':'Quản lý nhà cung cấp AI (Codex / Antigravity) và phân công model theo tác vụ'
     })[p] || 'Dữ liệu TOPCOM';
   }
   if(p === 'Viết bài Facebook' && typeof deskFacebookStudio === 'function'){
     deskFacebookStudio(v);
-    return;
-  }
-  if(p === 'Viết bài SEO' && typeof deskSeoStudio === 'function'){
-    deskSeoStudio(v);
     return;
   }
   deskRenderCurrent(v, false);
@@ -819,10 +813,6 @@ async function desk(p, v){
     deskFacebookStudio(v);
     return;
   }
-  if(p === 'Viết bài SEO' && typeof deskSeoStudio === 'function'){
-    deskSeoStudio(v);
-    return;
-  }
   deskRenderCurrent(v, false);
     if(deskHasRunning()) deskSchedulePoll(v, seq);
   } catch(e){
@@ -836,7 +826,6 @@ function deskRenderCurrent(v, partial){
   if(page === 'Tổng quan') deskOverview(v);
   else if(page === 'Leader') deskLeader(v, partial);
   else if(page === 'Viết bài Facebook' && typeof deskFacebookStudio === 'function') deskFacebookStudio(v);
-  else if(page === 'Viết bài SEO' && typeof deskSeoStudio === 'function') deskSeoStudio(v);
   else if(page === 'Công việc') deskJobs(v);
   else if(page === 'Đội ngũ') deskTeam(v);
   else if(page === 'Kế hoạch') deskPlans(v);
@@ -1107,7 +1096,7 @@ function deskRenderServiceCards(services, compact, lc){
 
 /* 1. Tổng quan */
 function deskOverview(v){
-  const content = data?.content || [];
+  const content = (data?.content || []).filter(c => c.kind === 'facebook_post' || c.channel === 'facebook');
   const goals = data?.goals || [];
   const jobs = deskState.jobs;
   const running = jobs.filter(j => j.status === 'running').length;
@@ -1119,21 +1108,6 @@ function deskOverview(v){
   const mockCount = content.filter(c => c.mock).length;
   const openGoals = goals.filter(g => !/done|completed|hoàn|đóng/i.test(String(g.status || ''))).length;
   const syncAt = data?.syncMeta?.created ? stamp(data.syncMeta.created) : 'Chưa rõ';
-  const seo = data?.seoStats || {};
-  const an = data?.analytics || null;
-  const ga4T = an?.ga4?.totals || null;
-  const gscT = an?.gsc?.totals || null;
-  const techScore = seo.techRun?.score;
-  const techIssues = seo.techIssuesOpen || null;
-  const techIssuesSub = techIssues
-    ? deskFmtNum(techIssues.total) + ' lỗi mở' + (techIssues.bySeverity?.critical != null ? ' · ' + techIssues.bySeverity.critical + ' nghiêm trọng' : '') + (techIssues.bySeverity?.high != null ? ' · ' + techIssues.bySeverity.high + ' cao' : '')
-    : 'Chưa có dữ liệu lỗi';
-  const idx = seo.indexCheck || null;
-  const idxTotal = idx ? Number(idx.indexed || 0) + Number(idx.notIndexed || 0) : 0;
-  const services = deskDirectServices(data?.localConnections, an);
-  const activeDirect = services.filter(sv => sv.status === 'active').length;
-  const pubPostsVal = seo.publishedPostsCount != null ? deskFmtNum(seo.publishedPostsCount) : '—';
-  const kwSub = (seo.keywordsTotal != null ? deskFmtNum(seo.keywordsTotal) + ' từ khóa' : '— từ khóa') + ' · ' + (seo.suggestionsCount != null ? deskFmtNum(seo.suggestionsCount) + ' đề xuất SEO' : '— đề xuất SEO');
 
   const q = deskState.contentQuery.trim().toLowerCase();
   const filtered = content.filter(c => {
@@ -1146,34 +1120,26 @@ function deskOverview(v){
 
   v.innerHTML =
     '<div class="desk">' +
-      '<div class="desk-panel"><div class="desk-panel-body" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
-        '<div class="desk-meta">Đồng bộ gần nhất: <strong>' + esc(syncAt) + '</strong> · Engine: <strong>' + esc(deskEngineLabel()) + '</strong>' + (data?.syncMeta?.seoImages != null ? ' · ' + esc(data.syncMeta.seoImages) + ' ảnh SEO' : '') + '</div>' +
-        '<button class="desk-btn sm primary" id="dk-sync">Đồng bộ dữ liệu nguồn</button>' +
+      '<div class="desk-panel"><div class="desk-panel-body" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' +
+        '<div class="desk-meta">Đồng bộ gần nhất: <strong>' + esc(syncAt) + '</strong> · Engine: <strong>' + esc(deskEngineLabel()) + '</strong></div>' +
+        '<div class="desk-toolbar" style="flex-wrap:wrap">' +
+          '<button class="desk-btn sm" id="dk-sync">Đồng bộ dữ liệu</button>' +
+          '<button class="desk-btn sm" data-desk-go="Leader">Chat với Agent</button>' +
+          '<button class="desk-btn sm primary" data-desk-go="Viết bài Facebook">Viết cùng Agent</button>' +
+        '</div>' +
       '</div></div>' +
       '<div class="desk-metrics">' +
-        deskMetricCard('Phiên truy cập', ga4T?.sessions != null ? deskFmtNum(ga4T.sessions) : 'Chưa tải', ga4T ? deskFmtNum(ga4T.totalUsers) + ' người dùng · ' + deskFmtNum(ga4T.screenPageViews) + ' xem trang' : 'Vào Kênh & Social tải số liệu', 'blue', ga4T?.sessions == null) +
-        deskMetricCard('Tìm kiếm (GSC)', gscT?.clicks != null ? deskFmtNum(gscT.clicks) : 'Chưa tải', gscT ? deskFmtNum(gscT.impressions) + ' hiển thị' + (gscT.ctr != null ? ' · CTR ' + (Number(gscT.ctr) * 100).toFixed(1) + '% · VT ' + Number(gscT.position || 0).toFixed(1) : '') : 'Vào Kênh & Social tải số liệu', 'teal', gscT?.clicks == null) +
-        deskMetricCard('Điểm kỹ thuật SEO', techScore != null ? techScore + '/100' : '—', techIssuesSub, 'violet', techScore == null) +
-        deskMetricCard('Bài viết', deskFmtNum(content.length), awaiting + ' chờ duyệt · ' + blockedCount + ' bị chặn · ' + mockCount + ' đăng thử', 'amber', false) +
+        deskMetricCard('Bài viết Facebook', deskFmtNum(content.length), awaiting + ' chờ duyệt · ' + blockedCount + ' bị chặn', 'blue', false) +
+        deskMetricCard('Chờ kiểm duyệt', deskFmtNum(awaiting), awaiting ? 'Cần xem & duyệt bài' : 'Không có bài chờ duyệt', 'amber', !awaiting) +
+        deskMetricCard('Công việc Agent', deskFmtNum(jobs.length), running + ' đang chạy · ' + (pending ? pending + ' chờ duyệt · ' : '') + ready + ' sẵn sàng' + (attn ? ' · ' + attn + ' cần xem' : ''), 'teal', false) +
+        deskMetricCard('Kế hoạch & Tri thức', deskFmtNum(openGoals), (data?.docs || []).length + ' tài liệu · ' + (data?.skills || []).length + ' skills · ' + (data?.dna || []).length + ' DNA', 'violet', false) +
       '</div>' +
-      '<details class="desk-more-metrics"><summary>Xem thêm chỉ số</summary>' +
-        '<div class="desk-metrics">' +
-          deskMetricCard('Index Google', idxTotal ? idx.indexed + '/' + idxTotal : '—', (idx?.notIndexed != null ? idx.notIndexed + ' chưa index' : 'Chưa có dữ liệu') + (seo.techRun?.pages_checked != null ? ' · ' + seo.techRun.pages_checked + ' trang quét' : ''), 'violet', !idxTotal) +
-          deskMetricCard('Bài đã đăng & Từ khóa', pubPostsVal, kwSub, 'teal', seo.publishedPostsCount == null) +
-          deskMetricCard('Công việc AI & Kế hoạch', deskFmtNum(jobs.length), running + ' đang chạy · ' + (pending ? pending + ' chờ duyệt · ' : '') + ready + ' sẵn sàng · ' + openGoals + ' kế hoạch mở' + (attn ? ' · ' + attn + ' cần xem' : ''), 'amber', false) +
-          deskMetricCard('Kết nối trực tiếp', activeDirect + ' / ' + services.length, (data?.docs || []).length + ' tài liệu · ' + (data?.skills || []).length + ' skills · ' + (data?.dna || []).length + ' DNA', 'blue', false) +
-        '</div>' +
-      '</details>' +
-      '<section class="desk-panel">' +
-        '<div class="desk-panel-head"><h3>Kết nối trực tiếp (' + activeDirect + '/' + services.length + ' nền tảng)</h3><button class="desk-btn sm" data-desk-go="Kênh & Social">Quản lý kết nối</button></div>' +
-        '<div class="desk-panel-body"><details class="desk-raw-details"><summary>Xem chi tiết trạng thái ' + services.length + ' nền tảng</summary>' + deskRenderServiceCards([...services].sort((a, b) => (b.status === 'active') - (a.status === 'active')), true, data?.localConnections) + '</details></div>' +
-      '</section>' +
       '<div data-desk-error class="desk-err"></div>' +
       '<div class="desk-split">' +
         '<section class="desk-panel">' +
-          '<div class="desk-panel-head"><h3>Bài viết gần đây</h3><div class="desk-toolbar">' +
+          '<div class="desk-panel-head"><h3>Bài viết Facebook gần đây</h3><div class="desk-toolbar">' +
             '<input class="desk-input" id="dk-cq" placeholder="Lọc tiêu đề..." value="' + esc(deskState.contentQuery) + '" aria-label="Lọc bài viết">' +
-            '<button class="desk-btn" data-desk-go="Bài viết">Xem tất cả</button>' +
+            '<button class="desk-btn" data-desk-go="Viết bài Facebook">Viết bài mới</button>' +
           '</div></div>' +
           '<div class="desk-panel-body" style="padding:8px 15px;border-bottom:1px solid var(--desk-border)">' +
             '<div class="desk-filters">' +
@@ -1183,17 +1149,17 @@ function deskOverview(v){
             '</div>' +
           '</div>' +
           (filtered.length
-            ? '<div class="desk-table-wrap"><table class="desk-table"><thead><tr><th>Bài viết</th><th>Trạng thái</th><th>Điểm</th></tr></thead><tbody>' +
+            ? '<div class="desk-table-wrap"><table class="desk-table"><thead><tr><th>Bài viết</th><th>Trạng thái</th><th>Cập nhật</th></tr></thead><tbody>' +
               filtered.map(c =>
                 '<tr><td><button class="desk-link" data-desk-content="' + esc(c.id) + '">' + esc(c.title) + '</button></td>' +
                 '<td><span class="desk-badge ' + (c.mock ? 'ready' : c.status === 'blocked' ? 'failed' : c.status === 'awaiting_approval' ? 'blocked' : 'stopped') + '">' + esc(deskContentLabel(c)) + '</span></td>' +
-                '<td class="desk-num">' + esc(c.total ?? '—') + '</td></tr>'
+                '<td class="desk-meta">' + esc(deskShortTime(c.updated_at)) + '</td></tr>'
               ).join('') + '</tbody></table></div>'
-            : '<div class="desk-empty">Không có bài viết khớp bộ lọc.</div>') +
+            : '<div class="desk-empty">Không có bài viết Facebook khớp bộ lọc.</div>') +
         '</section>' +
         '<div class="desk-stack">' +
           '<section class="desk-panel">' +
-            '<div class="desk-panel-head"><h3>Công việc gần đây</h3><div class="desk-toolbar"><button class="desk-btn sm" data-desk-go="Leader">Mở Leader</button><button class="desk-btn sm" data-desk-go="Công việc">Tất cả</button></div></div>' +
+            '<div class="desk-panel-head"><h3>Công việc gần đây</h3><div class="desk-toolbar"><button class="desk-btn sm" data-desk-go="Leader">Chat với Agent</button><button class="desk-btn sm" data-desk-go="Công việc">Tất cả</button></div></div>' +
             (!deskApprovalReady() ? '<div class="desk-panel-body" style="padding:8px 15px;border-bottom:1px solid var(--desk-border)"><div class="desk-err" role="alert">' + esc(APPROVAL_OUTDATED_MSG) + '</div></div>' : '') +
             (jobs.length
               ? '<div class="desk-list">' + jobs.slice(0, 6).map(j =>
@@ -1287,9 +1253,9 @@ function deskBuildMessagesHtml(){
     );
   }
   if(!parts.length){
-    return '<div class="desk-empty" style="margin:auto"><strong>Nhắn cho Leader</strong><p class="desk-meta" style="margin:6px 0">Nói chuyện bình thường như trao đổi công việc. Cần làm bài, nghiên cứu hay kiểm duyệt em sẽ tự giao team.</p>' +
+    return '<div class="desk-empty" style="margin:auto"><strong>Nhắn cho Agent</strong><p class="desk-meta" style="margin:6px 0">Trao đổi tự nhiên về kế hoạch tuần, lịch nội dung hoặc giao việc cho đội ngũ Facebook TOPCOM.</p>' +
       '<div class="desk-prompts">' +
-        ['Tình hình bài viết hiện tại thế nào em?','Tổng hợp các bài chờ duyệt và bị chặn','Kiểm tra giúp anh bài khám tổng quát'].map(t =>
+        ['Lập kế hoạch Facebook tuần tới, 2 bài/ngày','Tổng hợp các bài Facebook chờ duyệt','Đề xuất ý tưởng bài Vespa Sprint & Primavera cuối tuần'].map(t =>
           '<button class="desk-btn sm" data-prompt="' + esc(t) + '">' + esc(t) + '</button>'
         ).join('') +
       '</div></div>';
@@ -1348,7 +1314,7 @@ function deskLeader(v, partial){
           (!deskApprovalReady() ? '<div class="desk-err" role="alert" style="margin-bottom:6px">' + esc(APPROVAL_OUTDATED_MSG) + '</div>' : '') +
           (deskState.chatContentId ? '<div class="desk-composer-top"><div class="desk-context-pill desk-ctx-handoff"><span class="desk-meta">Bài đang chọn:</span><button type="button" class="desk-link" data-desk-content="' + esc(deskState.chatContentId) + '" title="' + esc(deskState.chatContentTitle || deskArticleTitle(deskState.chatContentId) || deskState.chatContentId) + '">' + esc(deskState.chatContentTitle || deskArticleTitle(deskState.chatContentId) || deskState.chatContentId) + '</button><button type="button" id="dk-clear-article" aria-label="Bỏ gắn bài viết">×</button></div></div>' : '') +
           '<div class="desk-composer-row">' +
-            '<textarea id="dk-input" rows="1" aria-label="Nhắn cho Leader" placeholder="Nhắn cho Leader…"' + ((deskState.sending || !deskApprovalReady()) ? ' disabled' : '') + '>' + esc(deskState.chatDraft) + '</textarea>' +
+            '<textarea id="dk-input" rows="1" aria-label="Nhắn cho Agent" placeholder="Nhắn cho Agent… (VD: Lập kế hoạch Facebook tuần tới, 2 bài/ngày)"' + ((deskState.sending || !deskApprovalReady()) ? ' disabled' : '') + '>' + esc(deskState.chatDraft) + '</textarea>' +
             '<button class="desk-btn primary desk-send" id="dk-send" type="submit"' + ((deskState.sending || !deskApprovalReady()) ? ' disabled' : '') + '>Gửi</button>' +
           '</div>' +
           (deskState.composerError && deskState.composerError !== APPROVAL_OUTDATED_MSG ? '<div class="desk-err" role="status">' + esc(deskState.composerError) + '</div>' : '') +
@@ -2220,6 +2186,19 @@ function deskKnowledge(v){
             ).join('') + '</div></div>'
           : '<div class="desk-empty">Chưa có sản phẩm nào. Nhập URL WordPress/Website phía trên và bấm <strong>Thêm &amp; quét toàn bộ sản phẩm</strong>.</div>') +
       '</section>';
+  } else if(tab === 'sources') {
+    if(typeof fbStudioState === 'object' && !fbStudioState.data){
+      bodyHtml = '<div class="desk-panel"><div class="desk-panel-body">Đang tải nguồn &amp; giọng văn…</div></div>';
+      api('fb/state').then(d => {
+        fbStudioState.data = d;
+        deskState.fbState = d;
+        if(deskState.knowledgeTab === 'sources' && page === 'Kho tri thức' && v.isConnected) deskKnowledge(v);
+      }).catch(() => {});
+    } else if(typeof fbRenderManagerPanel === 'function') {
+      bodyHtml = fbRenderManagerPanel();
+    } else {
+      bodyHtml = '<div class="desk-empty">Không tìm thấy module Nguồn &amp; Học giọng văn.</div>';
+    }
   } else {
     const items = tab === 'skills'
       ? skills.map(s => ({ id: s, title: s, sub: 'SKILL.md' }))
@@ -2256,7 +2235,7 @@ function deskKnowledge(v){
     '<div class="desk">' +
       '<div class="desk-panel"><div class="desk-panel-body" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
         '<div class="desk-filters">' +
-          [['dna','DNA thương hiệu (' + dnaList.length + ')'],['products','Sản phẩm (' + products.length + ')'],['skills','Kỹ năng SEO (' + skills.length + ')'],['agents','Vai trò Agent (' + agents.length + ')'],['docs','Tài liệu (' + docs.length + ')']].map(([k,l]) =>
+          [['dna','DNA thương hiệu (' + dnaList.length + ')'],['sources','Nguồn & Học giọng văn'],['products','Sản phẩm (' + products.length + ')'],['skills','Kỹ năng (' + skills.length + ')'],['agents','Vai trò Agent (' + agents.length + ')'],['docs','Tài liệu (' + docs.length + ')']].map(([k,l]) =>
             '<button class="desk-chip ' + (tab === k ? 'active' : '') + '" data-ktab="' + k + '">' + esc(l) + '</button>'
           ).join('') +
         '</div>' +
@@ -2275,6 +2254,9 @@ function deskKnowledge(v){
     deskState.knowledgeError = '';
     deskKnowledge(v);
   });
+  if(tab === 'sources' && typeof fbBindEvents === 'function' && fbStudioState?.data){
+    fbBindEvents(v, () => deskKnowledge(v));
+  }
   v.querySelectorAll('[data-kbrand]').forEach(b => b.onclick = () => { deskState.knowledgeBrand = b.dataset.kbrand; deskKnowledge(v); });
   v.querySelectorAll('[data-k-item]').forEach(b => b.onclick = () => deskLoadKnowledge(tab, b.dataset.kItem, v));
   const kq = el('dk-kq');
@@ -2456,7 +2438,7 @@ function deskSettings(v){
       '<div class="desk-panel-head"><h3>Phân công AI theo tác vụ</h3><div class="desk-toolbar" style="flex-wrap:wrap"><button type="button" class="desk-btn sm" id="ai-refresh-btn">↻ Làm mới model &amp; quota</button><button type="button" class="desk-btn sm" id="ai-reset-btn">Đặt lại mặc định</button><button type="button" class="desk-btn sm primary" id="ai-save-btn">Lưu cài đặt</button></div></div>' +
       '<div class="ai-task-list">' + taskRows + '</div>' +
     '</section>' +
-    '<div class="desk-note">Gợi ý tiết kiệm hạn mức: bạn có thể giao <strong>Viết bài Facebook / SEO</strong>, <strong>Học giọng văn</strong> hoặc <strong>Hội thoại Leader</strong> sang <strong>Antigravity (Gemini Helium / Claude Sonnet)</strong>, còn <strong>Phân tích ảnh thiết kế</strong> &amp; <strong>Tạo ảnh AI</strong> giữ ở <strong>Codex</strong> để tận dụng vision &amp; <code>image_gen</code>.</div>' +
+    '<div class="desk-note">Gợi ý tiết kiệm hạn mức: bạn có thể giao <strong>Viết bài Facebook</strong>, <strong>Học giọng văn</strong> hoặc <strong>Hội thoại Agent</strong> sang <strong>Antigravity (Gemini Helium / Claude Sonnet)</strong>, còn <strong>Phân tích ảnh thiết kế</strong> &amp; <strong>Tạo ảnh AI</strong> giữ ở <strong>Codex</strong> để tận dụng vision &amp; <code>image_gen</code>.</div>' +
   '</div>';
 
   const toast = (m, t) => { if(typeof showToast === 'function') showToast(m, t || 'info'); };

@@ -2100,9 +2100,17 @@ const server = http.createServer(async (req,res) => {
         return send(e.status || 400, { error: e.message });
       }
     }
-    if (req.method === 'GET' && ['/dashboard.css','/ui.js','/desk.js','/desk.css','/fb-studio-ui.js','/seo-studio-ui.js','/tour.js'].includes(url.pathname)) {
+    if (req.method === 'GET' && ['/dashboard.css','/ui.js','/desk.js','/desk.css','/fb-studio-ui.js','/seo-studio-ui.js','/demo-flow.js','/tour.js'].includes(url.pathname)) {
       res.writeHead(200, {'Content-Type':url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-cache'});
       return res.end(readFileSync(join(dir,url.pathname.slice(1))));
+    }
+    if (req.method === 'GET' && /^\/style-demos\/[a-z0-9_-]+\.(png|jpe?g|webp)$/i.test(url.pathname)) {
+      const fname = url.pathname.slice('/style-demos/'.length);
+      const fullPath = join(dir, 'data/style-demos', fname);
+      if (!existsSync(fullPath)) return send(404, { error: 'Not found' });
+      const ext = fname.slice(fname.lastIndexOf('.')).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'image/png', 'Cache-Control': 'no-cache' });
+      return res.end(readFileSync(fullPath));
     }
     if (req.method === 'GET' && /^\/brand\/logo\.(png|jpe?g|webp|svg)$/i.test(url.pathname)) {
       const fname = url.pathname.slice('/brand/'.length);

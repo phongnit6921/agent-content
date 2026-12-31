@@ -877,6 +877,124 @@ function fbStepFoot(prevKey, nextKey, nextLabel, extraRight = '', nextId = '') {
   return fbStepCardHeader(prevKey, nextKey, nextLabel, extraRight, nextId);
 }
 
+const FB_IMAGE_STYLES = [
+  { key: 'poster', label: 'Poster', desc: '1 ảnh đơn nổi bật (4:5 hoặc 1:1)', swatch: '#005BA5', count: 1, layoutSpec: '1 ảnh đơn tỷ lệ 4:5 (1080×1350px) theo đúng Skill thiết kế TOPCOM: gắn logo TOPCOM (#005BA5/#E00820) chính giữa hoặc góc trên trái, nền có chiều sâu (gradient navy #031B55→cobalt #004ACB→xanh điện #008CFF hoặc kem pastel tùy dòng xe), tia sáng chéo & sàn bóng phản chiếu, tiêu đề sans-serif đậm phân cấp mạnh.' },
+  { key: 'sale', label: 'Sale / Ưu đãi', desc: '1 ảnh đơn nhấn mạnh ưu đãi (4:5)', swatch: '#E00820', count: 1, layoutSpec: '1 ảnh đơn tỷ lệ 4:5 (1080×1350px) phong cách quảng cáo bán lẻ năng lượng cao TOPCOM: bắt buộc gắn logo TOPCOM nguyên bản ở cạnh trên, nền đỏ đậm #AD0005 / xanh navy #031B55 rực sáng kèm dải vàng kim #F5B741, khung ưu đãi bo góc, số liệu/CTA nổi bật & dải thông tin showroom phía dưới.' },
+  { key: 'guide', label: 'Hướng dẫn / Mẹo', desc: '1 ảnh infographic chia mục (4:5)', swatch: '#087853', count: 1, layoutSpec: '1 ảnh đơn tỷ lệ 4:5 (1080×1350px) chuẩn nhận diện TOPCOM: bắt buộc gắn logo TOPCOM cạnh trên, nền sáng sạch #E5EEFA/#FFFFFF phối xanh #005BA5, xe sắc nét kèm 3 thẻ hướng dẫn bo góc, icon đồng nhất, chữ phân cấp rõ ràng dễ lưu.' },
+  { key: 'collage', label: 'Ảnh ghép 3 ảnh', desc: '1 ảnh dọc trái + 2 ảnh vuông phải chuẩn Facebook', swatch: '#004ACB', count: 3, layoutSpec: 'BỘ 3 ẢNH GHÉP FACEBOOK chuẩn nhận diện TOPCOM (bắt buộc gắn logo TOPCOM đồng nhất ở cả bộ, đồng bộ bảng màu #031B55/#005BA5/#E00820, ánh sáng sân khấu & typography đậm):\n- Ảnh 1 (trái lớn): tỷ lệ 4:5 dọc (1080×1350px) — ảnh chính toàn cảnh.\n- Ảnh 2 (trên phải): tỷ lệ 1:1 vuông (1080×1080px) — cận cảnh chi tiết / điểm nhấn 1.\n- Ảnh 3 (dưới phải): tỷ lệ 1:1 vuông (1080×1080px) — góc khác / điểm nhấn 2.\nYêu cầu bắt buộc: viết ĐỦ 3 prompt riêng đúng kích thước từng ảnh.' },
+  { key: 'lifestyle', label: 'Lifestyle / Phố', desc: '1 ảnh đời thường, ánh sáng ban ngày', swatch: '#d97706', count: 1, layoutSpec: '1 ảnh đơn tỷ lệ 4:5 (1080×1350px) phong cách thời trang thanh lịch TOPCOM: gắn logo TOPCOM tinh tế góc trên, nền kiến trúc hiện đại hoặc phố sáng (#FFF7EA/#A8E2D5), ánh sáng tự nhiên có chiều sâu, giữ đúng tỷ lệ & màu sơn xe gốc.' },
+  { key: 'showroom', label: 'Showroom / Bàn giao', desc: '1 ảnh không gian showroom chân thực', swatch: '#0f172a', count: 1, layoutSpec: '1 ảnh đơn tỷ lệ 4:5 (1080×1350px) chuẩn nhận diện TOPCOM: gắn logo TOPCOM rõ nét phía trên, không gian showroom kính hiện đại sàn bóng phản chiếu, ánh sáng chuyên nghiệp, bố cục 3/4 làm nổi bật xe.' },
+  { key: 'compare', label: 'So sánh 2 ảnh', desc: '2 ảnh vuông cạnh nhau chuẩn Facebook', swatch: '#0284c7', count: 2, layoutSpec: 'BỘ 2 ẢNH GHÉP NGANG FACEBOOK chuẩn nhận diện TOPCOM (bắt buộc gắn logo TOPCOM góc trên cả 2 ảnh, đồng bộ sân khấu & ánh sáng):\n- Ảnh 1 (trái): tỷ lệ 1:1 vuông (1080×1080px) — mẫu/góc A.\n- Ảnh 2 (phải): tỷ lệ 1:1 vuông (1080×1080px) — mẫu/góc B.\nYêu cầu bắt buộc: viết ĐỦ 2 prompt riêng tỷ lệ 1:1 đối xứng, cùng bảng màu & typography để ghép ngang liền mạch.' },
+  { key: 'specs', label: 'Thông số nổi bật', desc: '1 ảnh thông số kỹ thuật cạnh xe', swatch: '#334155', count: 1, layoutSpec: '1 ảnh đơn tỷ lệ 4:5 (1080×1350px) chuẩn công nghệ TOPCOM: gắn logo TOPCOM phía trên, nền gradient navy #031B55→xanh điện #008CFF với mảng hình học chéo & ánh sáng cyan #55DCFF, 3–4 thẻ thông số gọn nét quanh xe.' },
+  { key: 'review', label: 'Đánh giá / Quote', desc: '1 ảnh trích dẫn khách hàng', swatch: '#be185d', count: 1, layoutSpec: '1 ảnh đơn tỷ lệ 1:1 (1080×1080px) chuẩn nhận diện TOPCOM: gắn logo TOPCOM phía trên, tông kem ngà #FFF7EA / hồng phấn #FFD0DB hoặc xanh băng #CDEAFF, khung trích dẫn sắc nét cạnh ảnh xe thực tế.' },
+  { key: 'carousel', label: 'Series / Carousel', desc: '4 ảnh vuông đồng bộ dạng lưới 2×2 chuẩn Facebook', swatch: '#4f46e5', count: 4, layoutSpec: 'BỘ 4 ẢNH CAROUSEL FACEBOOK (lưới 2×2) chuẩn nhận diện TOPCOM — bắt buộc gắn logo TOPCOM đồng vị trí, cùng tỷ lệ 1:1 (1080×1080px), đồng bộ bảng màu (#031B55/#005BA5/#FFFFFF), font đậm & ánh sáng. Viết ĐỦ 4 prompt riêng: Slide 1 (Mở đầu), Slide 2 (Điểm nhấn 1), Slide 3 (Điểm nhấn 2), Slide 4 (CTA ghé showroom).' }
+];
+
+window._fbSampleRatios = window._fbSampleRatios || {};
+function fbProbeSampleRatios(samples, onDone) {
+  let pending = 0;
+  for (const s of (samples || [])) {
+    if (!s?.url || window._fbSampleRatios[s.url]) continue;
+    pending++;
+    const img = new Image();
+    img.onload = () => {
+      const r = img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+      window._fbSampleRatios[s.url] = r > 1.15 ? 'landscape' : (r < 0.88 ? 'portrait' : 'square');
+      pending--;
+      if (pending === 0 && typeof onDone === 'function') onDone();
+    };
+    img.onerror = () => {
+      window._fbSampleRatios[s.url] = 'unknown';
+      pending--;
+      if (pending === 0 && typeof onDone === 'function') onDone();
+    };
+    img.src = s.url;
+  }
+}
+
+function fbPickSampleByRatio(samples, want, offset = 0, exclude = new Set()) {
+  const ds = Array.isArray(samples) ? samples : [];
+  if (!ds.length) return '';
+  const map = window._fbSampleRatios || {};
+  const byKind = kind => ds.filter(x => x?.url && !exclude.has(x.url) && map[x.url] === kind);
+  // Strict order: never put wide landscape into square/portrait slots when better matches exist
+  const order = want === 'portrait' ? ['portrait', 'square', 'unknown']
+    : want === 'square' ? ['square', 'portrait', 'unknown']
+    : ['landscape', 'square', 'unknown'];
+  for (const k of order) {
+    const pool = byKind(k);
+    if (pool.length) {
+      const chosen = pool[offset % pool.length].url;
+      exclude.add(chosen);
+      return chosen;
+    }
+  }
+  const rest = ds.filter(x => x?.url && !exclude.has(x.url));
+  return rest.length ? rest[offset % rest.length].url : ds[0].url;
+}
+
+function fbBuildStyleMockupHtml(styleObj, styleIdx, d, activeProdName, baseProdImg) {
+  const ds = Array.isArray(d?.designSamples) ? d.designSamples : [];
+  const used = new Set();
+  const k = styleObj.key;
+  const imgTag = (src) => src
+    ? '<img referrerpolicy="no-referrer" src="' + esc(src) + '" alt="' + esc(styleObj.label) + '">'
+    : '<div class="fb-mock-ph">' + esc(activeProdName) + '</div>';
+
+  // Pure Facebook feed grid — NO overlay badges, NO borders, NO clutter text
+  if (k === 'collage') {
+    const leftImg = fbPickSampleByRatio(ds, 'portrait', styleIdx, used) || baseProdImg;
+    const topRight = fbPickSampleByRatio(ds, 'square', styleIdx, used) || baseProdImg;
+    const botRight = fbPickSampleByRatio(ds, 'square', styleIdx + 1, used) || baseProdImg;
+    return '<div class="fb-feed-grid fb-feed-3">' +
+      '<div class="fb-feed-cell fb-feed-tall">' + imgTag(leftImg) + '</div>' +
+      '<div class="fb-feed-stack">' +
+        '<div class="fb-feed-cell fb-feed-sq">' + imgTag(topRight) + '</div>' +
+        '<div class="fb-feed-cell fb-feed-sq">' + imgTag(botRight) + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+  if (k === 'compare') {
+    const leftImg = fbPickSampleByRatio(ds, 'square', styleIdx, used) || baseProdImg;
+    const rightImg = fbPickSampleByRatio(ds, 'square', styleIdx + 1, used) || baseProdImg;
+    return '<div class="fb-feed-grid fb-feed-2">' +
+      '<div class="fb-feed-cell fb-feed-sq">' + imgTag(leftImg) + '</div>' +
+      '<div class="fb-feed-cell fb-feed-sq">' + imgTag(rightImg) + '</div>' +
+    '</div>';
+  }
+  if (k === 'carousel') {
+    const slides = [0, 1, 2, 3].map(i => fbPickSampleByRatio(ds, 'square', styleIdx + i, used) || baseProdImg);
+    return '<div class="fb-feed-grid fb-feed-2x2">' +
+      slides.map(src => '<div class="fb-feed-cell fb-feed-sq">' + imgTag(src) + '</div>').join('') +
+    '</div>';
+  }
+  // Single Facebook post image (real TOPCOM designSample, square/portrait only — never wide landscape)
+  const singleImg = fbPickSampleByRatio(ds, k === 'review' ? 'square' : 'portrait', styleIdx, used) || baseProdImg;
+  return '<div class="fb-feed-grid fb-feed-1">' +
+    '<div class="fb-feed-cell">' + imgTag(singleImg) + '</div>' +
+  '</div>';
+}
+
+function fbCategorySamplePost(catKey, prodName, srName, srAddr, offer, topic) {
+  const customTopic = String(topic || '').trim();
+  const offerLine = String(offer || '').trim() ? `\n\n🎁 Ưu đãi áp dụng: ${String(offer).trim()}` : '';
+  const loc = srAddr ? ` tại ${srAddr}` : '';
+  if (customTopic) {
+    return `💡 ${customTopic}\n\nKhám phá ngay cùng ${srName}${loc}. Đội ngũ tư vấn TOPCOM luôn sẵn sàng hỗ trợ chọn phiên bản và màu sắc phù hợp nhất với bạn.${offerLine}\n\n💬 Nhắn tin cho ${srName} để được tư vấn chi tiết nhé!\n#TOPCOM #${prodName.replace(/[^a-zA-Z0-9\u00C0-\u024F]+/g, '').slice(0, 20)}`;
+  }
+  const templates = {
+    ban_xe: `✨ ${prodName} — Sẵn sàng đồng hành cùng bạn trên mọi góc phố!\n\nThiết kế Ý thanh lịch, tư thế lái thoải mái, vận hành êm ái khi đi làm hằng ngày hay dạo phố cuối tuần.${offerLine}\n\n🏍️ Ghé ${srName}${loc} để xem xe trực tiếp và chọn màu ưng ý.\n💬 Nhắn tin ngay cho ${srName} để nhận báo giá lăn bánh!\n#TOPCOM #Vespa #Piaggio #XeMoi`,
+    dich_vu: `🔧 Đã đến lịch bảo dưỡng để xe luôn êm ái như mới?\n\nTại xưởng dịch vụ ${srName}${loc}, kỹ thuật viên chuyên hãng kiểm tra tổng quát, thay dầu chính hãng và chăm sóc xe tỉ mỉ đúng quy trình Piaggio.${offerLine}\n\n📅 Đặt lịch bảo dưỡng trước để được ưu tiên tiếp nhận, không phải chờ lâu!\n💬 Nhắn tin cho ${srName} để giữ khung giờ đẹp hôm nay.\n#TOPCOM #DichVuChinhHang #BaoDuongXe`,
+    phu_kien: `🎒 Phụ kiện & phụ tùng chính hãng cho ${prodName} đã sẵn sàng tại ${srName}!\n\nTừ mũ bảo hiểm, kính chắn gió đến baga & thảm sàn chuẩn form — vừa bảo vệ xe bền đẹp, vừa nâng tầm phong cách đi phố.${offerLine}\n\n🛍️ Ghé ${srName}${loc} xem trực tiếp hoặc nhắn tin để giữ mẫu!\n#TOPCOM #PhuKienChinhHang #VespaStyle`,
+    ban_giao: `🎉 Chúc mừng anh/chị đã đón thành công ${prodName} tại ${srName}!\n\nCảm ơn quý khách đã tin tưởng lựa chọn TOPCOM làm người bạn đồng hành trên chặng đường sắp tới. Chúc anh/chị luôn vạn dặm bình an và nhiều niềm vui cùng xế mới!${offerLine}\n\n🏍️ ${srName}${loc}\n#TOPCOM #LeBanGiao #TriAnKhachHang`,
+    khuyen_mai: `🔥 Sự kiện & Ưu đãi đặc biệt tuần này tại ${srName}!\n\nCơ hội vàng để trực tiếp trải nghiệm ${prodName} và nhận ngay các phần quà hấp dẫn dành riêng cho khách đặt lịch sớm.${offerLine || '\n\n🎁 Nhắn tin để nhận thông tin ưu đãi mới nhất đang áp dụng tại showroom.'}\n\n📍 Địa điểm: ${srName}${loc}\n💬 Inbox ngay để giữ suất tham gia!\n#TOPCOM #KhuyenMai #SuKienShowroom`,
+    lai_thu: `🛵 Cuối tuần rảnh, ghé ${srName} ngồi thử & lái thử ${prodName} nhé!\n\nThử ngồi thẳng, kiểm tra độ chống chân, cảm nhận tay lái và cốp xe thực tế — chọn xe chuẩn nhất vẫn là tự tay trải nghiệm.${offerLine}\n\n📍 ${srName}${loc}\n💬 Nhắn tin để đặt lịch lái thử hoàn toàn miễn phí!\n#TOPCOM #LaiThuXe #TraiNghiemShowroom`,
+    reels: `🎬 [Reels / Livestream] Một vòng cận cảnh ${prodName} ngay tại ${srName}!\n\nCùng khám phá từng đường nét thiết kế, màu sơn dưới ánh sáng thực tế và giải đáp nhanh mọi thắc mắc của anh/chị ngay trong phần bình luận.${offerLine}\n\n👉 Theo dõi ${srName} để không bỏ lỡ khung giờ lên sóng tiếp theo!\n#TOPCOM #Reels #VespaLivestream`,
+    kien_thuc: `💡 3 mẹo nhỏ giúp xe tay ga đi phố luôn bền bỉ & tiết kiệm xăng\n\n1. Kiểm tra áp suất lốp mỗi 2 tuần để xe lướt nhẹ, không hao xăng.\n2. Thay dầu máy & dầu láp đúng mốc định kỳ.\n3. Tránh tăng ga đột ngột khi động cơ vừa khởi động buổi sáng.${offerLine}\n\nLưu lại ngay để chăm xe dễ dàng hơn! Cần kiểm tra xe, ghé ${srName}${loc} nhé.\n#TOPCOM #KienThucChamXe #MeoDiXe`
+  };
+  return templates[catKey] || templates.ban_xe;
+}
+
 function fbRenderStudio(v) {
   fbSyncProductIds();
   const d = fbStudioState.data;
@@ -894,13 +1012,13 @@ function fbRenderStudio(v) {
   const step = FB_STEPS.some(([k]) => k === fbStudioState.step) ? fbStudioState.step : 'content';
 
   const topBar = '<div class="desk-panel"><div class="desk-panel-body fb-topbar">' +
-    '<div class="fb-mode-switch" role="tablist" aria-label="Chế độ Facebook Studio">' +
+    '<div class="fb-mode-switch" role="tablist" aria-label="Chế độ Viết cùng Agent">' +
       '<button type="button" role="tab" aria-selected="' + (mode === 'compose') + '" class="fb-mode-btn' + (mode === 'compose' ? ' active' : '') + '" data-fb-mode="compose">Tạo bài viết</button>' +
-      '<button type="button" role="tab" aria-selected="' + (mode === 'sources') + '" class="fb-mode-btn' + (mode === 'sources' ? ' active' : '') + '" data-fb-mode="sources">Nguồn &amp; Học giọng văn' + (counts.samples ? ' (' + counts.samples + ')' : '') + '</button>' +
       '<button type="button" role="tab" aria-selected="' + (mode === 'articles') + '" class="fb-mode-btn' + (mode === 'articles' ? ' active' : '') + '" data-fb-mode="articles">Kho bài viết</button>' +
     '</div>' +
     '<div class="desk-toolbar" style="flex-wrap:wrap">' +
-      '<span class="desk-meta">SP: <strong>' + esc(counts.products) + '</strong> · Skill giọng văn: <strong>' + (d?.styleGuide ? 'Đã học' : 'Mặc định') + '</strong> · Skill ảnh: <strong>' + (d?.designStyle ? 'Đã học' : 'Mặc định') + '</strong></span>' +
+      '<span class="desk-meta">SP: <strong>' + esc(counts.products) + '</strong> · Giọng văn: <strong>' + (d?.styleGuide ? 'Đã học' : 'Mặc định') + '</strong> · Ảnh mẫu: <strong>' + (d?.designStyle ? 'Đã học' : 'Mặc định') + '</strong></span>' +
+      '<button type="button" class="desk-btn sm" id="fb-go-sources-kb">Kho kiến thức &amp; Giọng văn</button>' +
       (mode === 'compose' ? '<button type="button" class="desk-btn sm" id="fb-reset-top">+ Bài mới</button>' : '') +
     '</div>' +
   '</div></div>';
@@ -942,52 +1060,110 @@ function fbRenderStudio(v) {
   '</nav>';
 
   let stepCard = '';
-  if (step === 'content') {
-    const tagsHtml = selectedProds.length
-      ? '<div class="fb-tag-row">' + selectedProds.map(p =>
-          '<span class="fb-prod-tag">' +
-            (p.image_url ? '<img referrerpolicy="no-referrer" src="' + esc(p.image_url) + '" alt="" onerror="this.style.display=\'none\'">' : '') +
-            '<span title="' + esc(p.name) + '">' + esc(p.name) + '</span>' +
-            '<button type="button" aria-label="Bỏ ' + esc(p.name) + '" data-fb-rm-tag="' + esc(p.id) + '">×</button>' +
-          '</span>'
-        ).join('') + '</div>'
-      : '';
-    const productSection = '<div class="fb-field">' +
-      '<div class="fb-field-label"><span>Mẫu xe / Sản phẩm' + (fbStudioState.category === 'ban_xe' ? '' : ' (tùy chọn)') + '</span>' + (products.length ? '<span class="desk-meta">' + products.length + ' xe từ WP</span>' : '') + '</div>' +
-      (products.length
-        ? tagsHtml +
-          '<div class="fb-picker-wrap" id="fb-picker-wrap">' +
-            '<input class="desk-input" id="fb-prod-q" autocomplete="off" placeholder="Nhấp để chọn xe, gõ tên để lọc..." value="' + esc(fbStudioState.productQuery) + '" aria-label="Tìm và chọn sản phẩm xe">' +
-            '<div class="fb-prod-dropdown" id="fb-prod-dd"' + (fbStudioState.productDropdownOpen ? '' : ' hidden') + '>' + (fbStudioState.productDropdownOpen ? fbRenderProductDropdownHtml() : '') + '</div>' +
-          '</div>'
-        : '<input class="desk-input" id="fb-custom-prod" placeholder="Tên mẫu xe (chưa kết nối WP? Nhập tay vd: Vespa Sprint S 125)" value="' + esc(fbStudioState.customProduct) + '">') +
-    '</div>';
+  // Persistent right-column Facebook preview across all 4 steps
+  const pq = String(fbStudioState.productQuery || '').trim().toLowerCase();
+  const visibleProds = (pq ? products.filter(p => String(p.name || '').toLowerCase().includes(pq)) : products).slice(0, 9);
+  const activeProd = selectedProds[0] || products[0] || null;
+  const activeProdName = activeProd?.name || fbStudioState.customProduct || 'Vespa & Piaggio TOPCOM';
+  const previewSrName = activeSr?.name || 'TOPCOM';
+  const previewCatLabel = catObj?.label || 'Bán xe mới';
+  const styleLabel = d?.styleGuide ? 'Đã học từ mẫu' : 'Mặc định gần gũi';
+  const designLabel = d?.designStyle ? 'Đã học từ ảnh mẫu' : 'Mặc định TOPCOM';
+  const curImgStyleKey = fbStudioState.imageStyleKey || 'poster';
+  const curImgStyleIdx = Math.max(0, FB_IMAGE_STYLES.findIndex(s => s.key === curImgStyleKey));
+  const curStyleObj = FB_IMAGE_STYLES[curImgStyleIdx] || FB_IMAGE_STYLES[0];
+  const samplePreviewText = fbCategorySamplePost(fbStudioState.category, activeProdName, previewSrName, activeSr?.address || '', fbStudioState.confirmedOffer, fbStudioState.topic);
+  const livePreviewText = (step === 'content')
+    ? samplePreviewText
+    : (activeVariant?.body || samplePreviewText);
+  const hasAiImg = Boolean(fbStudioState.aiImage?.url);
+  const baseProdImg = activeProd?.image_url || '';
+  const previewBadgeText = step === 'content' ? 'Bài mẫu' : (step === 'write' ? 'Đang sửa' : (step === 'image' ? (hasAiImg ? 'Đã tạo ảnh' : curStyleObj.label) : 'Hoàn chỉnh'));
 
-    stepCard = '<section class="desk-panel fb-step-card">' +
-      '<div class="desk-panel-head"><h3>Bước 1 · Xác định nội dung</h3><span class="desk-meta">Chọn showroom, chủ đề &amp; xe</span></div>' +
-      '<div class="desk-panel-body fb-form-stack">' +
-        '<div class="fb-field"><label class="fb-field-label" for="fb-showroom">Showroom / Fanpage</label>' +
-          '<select class="desk-select fb-select" id="fb-showroom">' + showrooms.map(sr => '<option value="' + esc(sr.id) + '"' + (sr.id === activeSr?.id ? ' selected' : '') + '>' + esc(sr.name) + ' (' + esc(sr.region) + ')</option>').join('') + '</select>' +
+  let previewMediaHtml = '';
+  if (hasAiImg) {
+    previewMediaHtml = '<div class="fb-post-media"><img src="' + esc(fbStudioState.aiImage.url) + '" alt="Ảnh Facebook AI" style="width:100%;max-height:440px;object-fit:contain;display:block;background:#f4f6fa"></div>';
+  } else if (step === 'image') {
+    previewMediaHtml = fbBuildStyleMockupHtml(curStyleObj, curImgStyleIdx, d, activeProdName, baseProdImg);
+  } else if (baseProdImg) {
+    previewMediaHtml = '<div class="fb-post-media"><img referrerpolicy="no-referrer" src="' + esc(baseProdImg) + '" alt="' + esc(activeProdName) + '" style="width:100%;max-height:420px;object-fit:cover;display:block"></div>';
+  }
+
+  const rightPreviewHtml = '<section class="desk-panel fb-demo-card fb-preview-sticky">' +
+    '<div class="desk-panel-head"><h3>Xem trước Facebook</h3><span class="desk-badge ' + (hasAiImg || step === 'review' ? 'ready' : 'blocked') + '">' + esc(previewBadgeText) + '</span></div>' +
+    '<div class="desk-panel-body fb-form-stack" style="padding:16px 18px">' +
+      '<article class="fb-post-card" style="border-radius:14px;overflow:hidden;box-shadow:none">' +
+        '<div class="fb-post-head">' +
+          '<div class="fb-post-avatar" style="background:var(--accent);color:#fff;font-weight:800">' + (d?.brand?.logoUrl ? '<img src="' + esc(d.brand.logoUrl) + '" alt="Logo">' : 'T') + '</div>' +
+          '<div class="fb-post-meta"><strong>' + esc(previewSrName) + '</strong><span>' + esc(previewCatLabel) + ' · Facebook</span></div>' +
+        '</div>' +
+        '<div class="fb-preview-body" id="fb-live-preview-text" style="white-space:pre-wrap;padding:0 14px 12px">' + esc(livePreviewText) + '</div>' +
+        previewMediaHtml +
+      '</article>' +
+      '<details class="desk-raw-details"' + (step === 'content' ? ' open' : '') + '><summary style="color:var(--accent-ink);font-weight:700">Agent đã dùng những gì?</summary>' +
+        '<div class="fb-demo-used">' +
+          '<div><span>Yêu cầu</span><strong>' + esc(previewCatLabel + ' · ' + previewSrName) + '</strong></div>' +
+          '<div><span>Xe tham khảo</span><strong>' + esc(activeProdName) + '</strong></div>' +
+          '<div><span>Giọng văn</span><strong>' + esc(styleLabel) + '</strong></div>' +
+          '<div><span>Style ảnh</span><strong>' + esc(curStyleObj.label + (fbStudioState.styleLocked ? ' (Đã chốt)' : '')) + '</strong></div>' +
+        '</div>' +
+      '</details>' +
+    '</div>' +
+  '</section>';
+
+  let leftCard = '';
+  if (step === 'content') {
+    const prodGridHtml = products.length
+      ? '<div class="fb-demo-prod-grid compact">' + visibleProds.map(p => {
+          const isSel = selectedProds.some(sp => sp.id === p.id);
+          return '<button type="button" class="fb-demo-prod-card' + (isSel ? ' active' : '') + '" data-fb-pick-prod="' + esc(p.id) + '" title="' + esc(p.name) + '">' +
+            '<div class="fb-demo-prod-img">' + (p.image_url ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '">' : '<span>Xe</span>') + '</div>' +
+            '<span class="fb-demo-prod-name">' + esc(p.name) + '</span>' +
+          '</button>';
+        }).join('') + '</div>' +
+        (activeProd ? '<div class="desk-meta" style="margin-top:4px">Đang chọn: <strong>' + esc(selectedProds.length ? selectedProds.map(x=>x.name).join(', ') : activeProd.name) + '</strong></div>' : '')
+      : '<input class="desk-input" id="fb-custom-prod" placeholder="Tên mẫu xe (vd: Vespa Sprint S 125)" value="' + esc(fbStudioState.customProduct) + '">';
+
+    leftCard = '<section class="desk-panel fb-demo-card">' +
+      '<div class="desk-panel-body fb-form-stack" style="padding:18px 20px">' +
+        '<div><h3 style="margin:0;font-size:17px">Giao việc cho Agent</h3><p class="desk-meta" style="margin:2px 0 0">Chọn cơ sở, loại bài &amp; xe để xem bài mẫu cập nhật ngay bên phải.</p></div>' +
+        '<div class="fb-field"><span class="fb-field-label">Cơ sở đăng bài</span>' +
+          '<div class="fb-demo-pill-row">' +
+            showrooms.map(sr => '<button type="button" class="fb-demo-pill' + (sr.id === activeSr?.id ? ' active' : '') + '" data-fb-sr="' + esc(sr.id) + '">' + esc(sr.name.replace(/^TOPCOM\s+/i, '')) + '</button>').join('') +
+          '</div>' +
           (activeSr ? '<span class="desk-meta">' + esc(activeSr.address) + (activeSr.hotline ? ' · ' + esc(activeSr.hotline) : '') + '</span>' : '') +
         '</div>' +
-        '<div class="fb-field"><span class="fb-field-label">Loại bài</span><div class="fb-chip-row">' +
-          categories.map(c => '<button type="button" class="desk-chip ' + (fbStudioState.category === c.key ? 'active' : '') + '" data-fb-cat="' + esc(c.key) + '" title="' + esc(c.desc) + '">' + esc(c.label) + '</button>').join('') +
-        '</div></div>' +
-        productSection +
-        fbRenderCatFieldsHtml() +
-        '<div class="fb-field"><label class="fb-field-label" for="fb-topic">Chủ đề / Ý chính</label><textarea class="desk-textarea" id="fb-topic" rows="3" placeholder="Ví dụ: Ra mắt màu xanh mới, mời khách ghé 310 Tây Sơn xem xe cuối tuần...">' + esc(fbStudioState.topic) + '</textarea></div>' +
-        '<div class="fb-field"><label class="fb-field-label" for="fb-offer">Ưu đãi đã xác nhận</label><input class="desk-input" id="fb-offer" placeholder="Để trống nếu không chạy ưu đãi (Agent không tự bịa giá/KM)" value="' + esc(fbStudioState.confirmedOffer) + '"></div>' +
-        '<details class="desk-raw-details"><summary>Tùy chọn nâng cao (kênh, độ dài, đối tượng, ghi chú)</summary><div class="fb-form-stack" style="margin-top:8px">' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
-            '<select class="desk-select fb-select" id="fb-channel" aria-label="Kênh">' + ['Page showroom', 'Page công ty', 'Fanpage cá nhân'].map(x => '<option' + (fbStudioState.channel === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
-            '<select class="desk-select fb-select" id="fb-length" aria-label="Độ dài">' + ['Tự động theo chủ đề', 'Ngắn', 'Vừa phải', 'Chi tiết'].map(x => '<option' + (fbStudioState.length === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+        '<div class="fb-field"><span class="fb-field-label">Loại bài</span>' +
+          '<div class="fb-demo-pill-row">' +
+            categories.map(c => '<button type="button" class="fb-demo-pill' + (fbStudioState.category === c.key ? ' active' : '') + '" data-fb-cat="' + esc(c.key) + '" title="' + esc(c.desc) + '">' + esc(c.label) + '</button>').join('') +
           '</div>' +
-          '<input class="desk-input" id="fb-audience" placeholder="Đối tượng (vd: người đi làm trẻ yêu phong cách Ý)" value="' + esc(fbStudioState.audience) + '">' +
-          '<input class="desk-input" id="fb-notes" placeholder="Ghi chú thêm cho AI" value="' + esc(fbStudioState.extraNotes) + '">' +
-        '</div></details>' +
+        '</div>' +
+        '<div class="fb-field"><div class="fb-field-label"><span>Mẫu xe từ WordPress</span>' + (products.length > 9 ? '<input class="desk-input" id="fb-prod-filter" style="max-width:160px;padding:3px 8px;font-size:12px;min-height:30px" placeholder="Lọc tên xe..." value="' + esc(fbStudioState.productQuery) + '">' : (products.length ? '<span class="desk-meta">' + products.length + ' xe từ WP</span>' : '')) + '</div>' +
+          prodGridHtml +
+        '</div>' +
+        '<div class="fb-field"><span class="fb-field-label">Tự áp dụng từ Kho kiến thức</span>' +
+          '<div class="fb-demo-kb-list">' +
+            '<button type="button" class="fb-demo-kb-row" data-fb-go-kb="samples"><span>💬 Giọng văn</span><strong>' + esc(styleLabel) + ' ›</strong></button>' +
+            '<button type="button" class="fb-demo-kb-row" data-fb-go-kb="design"><span>🖼️ Phong cách ảnh</span><strong>' + esc(designLabel) + ' ›</strong></button>' +
+          '</div>' +
+        '</div>' +
+        '<details class="desk-raw-details"><summary>Thêm chủ đề riêng / ưu đãi / tùy chọn</summary>' +
+          '<div class="fb-form-stack" style="margin-top:8px">' +
+            fbRenderCatFieldsHtml() +
+            '<textarea class="desk-textarea" id="fb-topic" rows="2" placeholder="Ví dụ: Ra mắt màu xanh mới, mời khách ghé xem xe cuối tuần...">' + esc(fbStudioState.topic) + '</textarea>' +
+            '<input class="desk-input" id="fb-offer" placeholder="Ưu đãi đã xác nhận (để trống nếu không chạy KM)" value="' + esc(fbStudioState.confirmedOffer) + '">' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+              '<select class="desk-select fb-select" id="fb-channel" aria-label="Kênh">' + ['Page showroom', 'Page công ty', 'Fanpage cá nhân'].map(x => '<option' + (fbStudioState.channel === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+              '<select class="desk-select fb-select" id="fb-length" aria-label="Độ dài">' + ['Tự động theo chủ đề', 'Ngắn', 'Vừa phải', 'Chi tiết'].map(x => '<option' + (fbStudioState.length === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+            '</div>' +
+            '<input class="desk-input" id="fb-audience" placeholder="Đối tượng khách hàng" value="' + esc(fbStudioState.audience) + '">' +
+            '<input class="desk-input" id="fb-notes" placeholder="Ghi chú thêm cho AI" value="' + esc(fbStudioState.extraNotes) + '">' +
+          '</div>' +
+        '</details>' +
+        '<button type="button" class="desk-btn primary fb-demo-submit" id="fb-next-write"' + (fbStudioState.generating ? ' disabled' : '') + '>' + (fbStudioState.generating ? 'Đang viết bài với Agent…' : '✨ Tạo bài hoàn chỉnh với Agent') + '</button>' +
       '</div>' +
-      fbStepFoot('', 'write', fbStudioState.generating ? 'Đang viết…' : 'Tiếp theo: Viết bài →', '', 'fb-next-write') +
     '</section>';
+    stepCard = '<div class="fb-demo-split">' + leftCard + rightPreviewHtml + '</div>';
   } else if (step === 'write') {
     const summaryBits = [
       activeSr?.name,
@@ -999,21 +1175,18 @@ function fbRenderStudio(v) {
       ? '<div class="fb-alt-hooks"><span class="desk-meta">Tiêu đề thay thế (bấm để đổi dòng đầu):</span>' + activeVariant.altHeadlines.map((h, i) => '<button type="button" class="fb-alt-hook" data-fb-alt="' + i + '">' + esc(h) + '</button>').join('') + '</div>'
       : '';
     const variantsHtml = res?.variants?.length
-      ? '<div class="fb-variant-split">' +
-          '<div class="fb-variant-tabs" role="tablist" aria-label="Chọn phương án bài viết">' +
+      ? '<div class="fb-form-stack" style="gap:10px">' +
+          '<div class="fb-demo-pill-row" role="tablist" aria-label="Chọn phương án bài viết">' +
             res.variants.map((vr, i) => {
               const active = fbStudioState.variantIdx === i;
-              return '<button type="button" role="tab" aria-selected="' + active + '" class="fb-variant-tab' + (active ? ' active' : '') + '" data-fb-vidx="' + i + '">' +
-                '<div class="fb-variant-head"><strong>' + (i + 1) + '. ' + esc(vr.angle) + '</strong><span class="fb-variant-status ' + (active ? 'desk-badge ready' : 'desk-meta') + '">' + (active ? 'Đang chọn' : 'Chọn') + '</span></div>' +
-                '<div class="fb-variant-title">' + esc(vr.headline || '') + '</div>' +
-                '<div class="desk-meta">' + String(vr.body || '').length + ' ký tự' + (vr.warnings?.length ? ' · <span style="color:var(--desk-warn-ink)">' + vr.warnings.length + ' lưu ý</span>' : '') + '</div>' +
+              return '<button type="button" role="tab" aria-selected="' + active + '" class="fb-demo-pill' + (active ? ' active' : '') + '" data-fb-vidx="' + i + '">' +
+                (i + 1) + '. ' + esc(vr.angle) +
               '</button>';
             }).join('') +
           '</div>' +
-          '<article class="fb-variant-reader">' +
-            '<div class="fb-variant-reader-head">' +
-              '<div><strong>' + (fbStudioState.variantIdx + 1) + '. ' + esc(activeVariant?.angle || '') + '</strong>' +
-              '<div class="desk-meta" id="fb-char-count">' + String(activeVariant?.body || '').length + ' ký tự</div></div>' +
+          '<article class="fb-edit-box">' +
+            '<div class="fb-edit-box-head">' +
+              '<div><strong>' + (fbStudioState.variantIdx + 1) + '. ' + esc(activeVariant?.angle || '') + '</strong> <span class="desk-meta" id="fb-char-count">· ' + String(activeVariant?.body || '').length + ' ký tự</span></div>' +
               '<button type="button" class="desk-btn sm" id="fb-copy-post">Sao chép bài</button>' +
             '</div>' +
             (activeVariant?.warnings?.length ? '<div class="fb-warn-box">' + activeVariant.warnings.map(esc).join('<br>') + '</div>' : '') +
@@ -1048,31 +1221,21 @@ function fbRenderStudio(v) {
     '</section>';
   } else if (step === 'image') {
     const br = fbStudioState.imageBrief || res?.imageBrief || null;
-    const bMode = fbStudioState.briefMode || 'withText';
-    const briefBox = '<div class="fb-summary-bar" style="align-items:flex-start;flex-direction:column;gap:8px">' +
-      '<div style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
-        '<div><strong>1. Ý tưởng Brief</strong>' + (br?.artDirection ? ' <span class="desk-meta">· ' + esc(br.artDirection) + '</span>' : '') + '</div>' +
-        '<div class="desk-toolbar" style="flex-wrap:wrap">' +
-          (br ? '<div class="fb-chip-row">' +
-            '<button type="button" class="desk-chip ' + (bMode === 'withText' ? 'active' : '') + '" id="fb-use-brief">Có chữ (poster)</button>' +
-            '<button type="button" class="desk-chip ' + (bMode === 'noText' ? 'active' : '') + '" id="fb-use-brief-notext">Không chữ (ảnh sạch)</button>' +
-          '</div>' : '') +
-          '<button type="button" class="desk-btn sm" id="fb-gen-brief"' + (fbStudioState.briefing ? ' disabled' : '') + '>' + (fbStudioState.briefing ? 'Đang tạo Brief…' : (br ? '↻ Tạo lại Brief' : 'Tạo Brief gợi ý')) + '</button>' +
+    const stylePickBar = '<div class="fb-style-lock-bar">' +
+      '<div style="display:grid;gap:8px;width:100%">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+          '<strong>1. Chọn kiểu ảnh' + (fbStudioState.styleLocked ? ' <span class="desk-badge ready">Đã chốt</span>' : '') + '</strong>' +
+          '<button type="button" class="desk-btn sm primary" id="fb-lock-style"' + (fbStudioState.briefing ? ' disabled' : '') + '>' + (fbStudioState.briefing ? 'Đang viết Brief…' : (fbStudioState.styleLocked ? '↻ Viết lại Brief theo kiểu này' : '✓ Chốt Style &amp; Viết Brief')) + '</button>' +
         '</div>' +
+        '<div class="fb-demo-pill-row">' +
+          FB_IMAGE_STYLES.map(st => '<button type="button" class="fb-demo-pill ' + (curImgStyleKey === st.key ? 'active' : '') + '" data-fb-imgstyle="' + st.key + '" title="' + esc(st.desc) + '">' + esc(st.label) + '</button>').join('') +
+        '</div>' +
+        '<span class="desk-meta">' + esc(curStyleObj.desc) + '</span>' +
       '</div>' +
-      (br
-        ? '<details class="desk-raw-details" style="width:100%"><summary>Xem 2 prompt gốc (' + esc(br.template) + ' · ' + esc(br.ratio) + ')</summary><div class="fb-form-stack" style="margin-top:8px">' +
-            '<div class="fb-field"><div class="fb-field-label"><span>Prompt có chữ</span><button type="button" class="desk-btn sm" data-fb-copy-text="withText">Sao chép</button></div><pre class="fb-prompt-pre">' + esc(br.promptWithText || '—') + '</pre></div>' +
-            '<div class="fb-field"><div class="fb-field-label"><span>Prompt không chữ</span><button type="button" class="desk-btn sm" data-fb-copy-text="noText">Sao chép</button></div><pre class="fb-prompt-pre">' + esc(br.promptNoText || '—') + '</pre></div>' +
-          '</div></details>'
-        : '<span class="desk-meta">Chọn sang Bước 3 hệ thống tự viết Brief từ bài đã chốt — anh cũng có thể tự gõ mô tả bên dưới và bấm <strong>Tạo ảnh ngay</strong>.</span>') +
     '</div>';
-    const modeBar = briefBox + '<div class="fb-img-mode">' +
-      '<button type="button" class="desk-chip ' + (fbStudioState.imageMode === 'ai' ? 'active' : '') + '" data-fb-imode="ai">Tạo ảnh AI (Mặc định)</button>' +
-      '<button type="button" class="desk-chip ' + (fbStudioState.imageMode === 'canvas' ? 'active' : '') + '" data-fb-imode="canvas">Dựng bố cục Canvas (Tùy chọn 2)</button>' +
-    '</div>';
+    const modeBar = stylePickBar;
     let imageBody = '';
-    if (fbStudioState.imageMode === 'ai') {
+    if (true) {
       const uploads = Array.isArray(fbStudioState.canvas.uploadedDataUrls) ? fbStudioState.canvas.uploadedDataUrls : [];
       const refProds = selectedProds;
       const hasUpload = uploads.length > 0 || Boolean(fbStudioState.canvas.uploadedDataUrl);
@@ -1106,7 +1269,6 @@ function fbRenderStudio(v) {
           '</div>'
         : '';
       imageBody = modeBar + '<div class="fb-form-stack">' + peopleNote +
-        '<div class="desk-meta">Logo thương hiệu: ' + (d?.brand?.logoIsRaster ? '<strong style="color:#059669">✓ Đã sẵn sàng — tự động đính kèm logo gốc</strong>' : '<strong style="color:var(--desk-warn-ink)">Chưa có logo PNG/JPG</strong> · <button type="button" class="desk-link" id="fb-go-brand-dna" style="font-size:12px">Tải/quét trong Kho tri thức → DNA</button>') + '</div>' +
         '<div class="fb-field">' +
           '<div class="fb-field-label"><span>Ảnh gốc tham chiếu gửi cho Codex (tải nhiều góc, tối đa 6 ảnh)</span><div class="desk-toolbar"><label class="desk-btn sm" style="cursor:pointer;min-height:0">+ Tải ảnh sản phẩm (nhiều ảnh)<input type="file" id="fb-ai-ref-upload" multiple accept="image/png,image/jpeg,image/webp" hidden></label><label class="desk-chk-item" style="font-weight:500"><input type="checkbox" id="fb-ai-use-ref"' + (fbStudioState.aiUseReference ? ' checked' : '') + '><span>Đính kèm ảnh gốc</span></label></div></div>' +
           (refChips.length ? '<div class="fb-ref-strip">' + refChips.join('') + '</div>' : '') +
@@ -1220,9 +1382,19 @@ function fbRenderStudio(v) {
     '</section>';
   }
 
-  v.innerHTML = '<div class="desk">' + topBar + stepperHtml + stepCard + '</div>' + fbRenderLoginModal() + fbRenderLoadingOverlay();
+  v.innerHTML = '<div class="desk">' + topBar + stepperHtml + (step === 'content' ? stepCard : '<div class="fb-demo-split">' + stepCard + rightPreviewHtml + '</div>') + '</div>' + fbRenderLoginModal() + fbRenderLoadingOverlay();
   fbBindEvents(v);
+  if (step === 'write') {
+    const bodyEl = v.querySelector('#fb-draft-body');
+    const pvEl = v.querySelector('#fb-live-preview-text');
+    if (bodyEl && pvEl) {
+      bodyEl.addEventListener('input', () => { pvEl.textContent = bodyEl.value; });
+    }
+  }
   if (step === 'image') {
+    fbProbeSampleRatios(d?.designSamples, () => {
+      if (fbStudioState.step === 'image' && v.isConnected) fbRenderStudio(v);
+    });
     fbEnsureRefImagesChecked(v);
     if (fbStudioState.imageMode === 'canvas') fbRenderPosterCanvas(v.querySelector('#fb-poster-canvas'));
   }
@@ -1371,17 +1543,54 @@ function fbBindDropdownItems(v, rerender) {
   });
 }
 
-function fbBindEvents(v) {
-  const rerender = () => fbRenderStudio(v);
+function fbBindEvents(v, rerenderOverride) {
+  const rerender = typeof rerenderOverride === 'function' ? rerenderOverride : () => fbRenderStudio(v);
   const redraw = () => fbRenderPosterCanvas(v.querySelector('#fb-poster-canvas'));
   fbBindLoginModalEvents(v, rerender);
+
+  const goSrcKb = v.querySelector('#fb-go-sources-kb');
+  if (goSrcKb) goSrcKb.onclick = () => {
+    if (typeof deskState === 'object') deskState.knowledgeTab = 'sources';
+    if (typeof go === 'function') go('Kho tri thức');
+  };
+  v.querySelectorAll('[data-fb-go-kb]').forEach(b => b.onclick = () => {
+    fbStudioState.managerTab = b.dataset.fbGoKb;
+    if (typeof deskState === 'object') deskState.knowledgeTab = 'sources';
+    if (typeof go === 'function') go('Kho tri thức');
+  });
+  v.querySelectorAll('[data-fb-sr]').forEach(b => b.onclick = () => {
+    fbStudioState.showroomId = b.dataset.fbSr;
+    rerender();
+  });
+  v.querySelectorAll('[data-fb-pick-prod]').forEach(b => b.onclick = () => {
+    const id = b.dataset.fbPickProd;
+    fbStudioState.productIds = [id];
+    fbStudioState.productId = id;
+    rerender();
+  });
+  const pf = v.querySelector('#fb-prod-filter');
+  if (pf) pf.oninput = () => {
+    fbStudioState.productQuery = pf.value;
+    rerender();
+    const n = v.querySelector('#fb-prod-filter');
+    if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+  };
 
   v.querySelectorAll('[data-fb-mode]').forEach(b => b.onclick = () => { fbStudioState.viewMode = b.dataset.fbMode; rerender(); });
   v.querySelectorAll('[data-fb-step]').forEach(b => b.onclick = () => { fbStudioState.step = b.dataset.fbStep; fbStudioState.viewMode = 'compose'; rerender(); });
   v.querySelectorAll('[data-fb-mtab]').forEach(b => b.onclick = () => { fbStudioState.managerTab = b.dataset.fbMtab; rerender(); });
   v.querySelectorAll('[data-fb-cat]').forEach(b => b.onclick = () => { fbStudioState.category = b.dataset.fbCat; rerender(); });
   v.querySelectorAll('[data-fb-imode]').forEach(b => b.onclick = () => { fbStudioState.imageMode = b.dataset.fbImode; rerender(); });
-  v.querySelectorAll('[data-fb-style]').forEach(b => b.onclick = () => { fbStudioState.canvas.style = b.dataset.fbStyle; rerender(); });
+  v.querySelectorAll('[data-fb-imgstyle]').forEach(b => b.onclick = () => {
+    fbStudioState.imageStyleKey = b.dataset.fbImgstyle;
+    fbStudioState.styleLocked = false;
+    rerender();
+  });
+  const lockStyleBtn = v.querySelector('#fb-lock-style');
+  if (lockStyleBtn) lockStyleBtn.onclick = () => {
+    fbStudioState.styleLocked = true;
+    runGenerateBrief();
+  };
   const swAi = v.querySelector('#fb-switch-ai');
   if (swAi) swAi.onclick = () => { fbStudioState.imageMode = 'ai'; rerender(); };
   const goBrand = v.querySelector('#fb-go-brand-dna');
@@ -1689,6 +1898,7 @@ function fbBindEvents(v) {
 
   const runGenerateBrief = async () => {
     const vr = fbStudioState.result?.variants?.[fbStudioState.variantIdx];
+    const pickedStyle = FB_IMAGE_STYLES.find(s => s.key === (fbStudioState.imageStyleKey || 'poster')) || FB_IMAGE_STYLES[0];
     fbStudioState.briefing = true; rerender();
     try {
       const r = await fbApi('generate-brief', 'POST', {
@@ -1697,7 +1907,7 @@ function fbBindEvents(v) {
         productId: fbStudioState.productIds[0] || undefined,
         productIds: fbStudioState.productIds.length ? fbStudioState.productIds : undefined,
         customProduct: fbStudioState.customProduct || undefined,
-        topic: fbStudioState.topic,
+        topic: `[Kiểu ảnh: ${pickedStyle.label} — ${pickedStyle.layoutSpec || pickedStyle.desc}] ${fbStudioState.topic || ''}`.trim(),
         articleTitle: vr?.headline || '',
         articleBody: vr?.body || '',
         ratio: fbStudioState.canvas.ratio,
@@ -1726,11 +1936,8 @@ function fbBindEvents(v) {
   const nextImageBtn = v.querySelector('#fb-next-image');
   if (nextImageBtn) nextImageBtn.onclick = () => {
     fbStudioState.step = 'image';
+    fbStudioState.styleLocked = Boolean(fbStudioState.styleLocked);
     rerender();
-    const hasPost = Boolean(fbStudioState.result?.variants?.[fbStudioState.variantIdx]?.body?.trim());
-    if (hasPost && !fbStudioState.imageBrief && !fbStudioState.briefing) {
-      runGenerateBrief();
-    }
   };
 
   v.querySelectorAll('[data-fb-vidx]').forEach(b => b.onclick = () => { fbStudioState.variantIdx = Number(b.dataset.fbVidx); rerender(); });

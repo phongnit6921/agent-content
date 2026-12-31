@@ -14,11 +14,11 @@ function boot(path){
  return {c,location,events,stack,page:()=>vm.runInContext('page',c)};
 }
 test('navigation, refresh and history',async()=>{
- const {c,location,events,stack,page}=boot('/#/doi-ngu');await tick();
- assert.equal(page(),'Đội ngũ');
- c.go('Leader');assert.equal(location.hash,'#/leader');
+ const {c,location,events,stack,page}=boot('/#/cho-duyet');await tick();
+ assert.equal(page(),'Kiểm duyệt');
+ c.go('Leader');assert.equal(location.hash,'#/chat');
  const count=stack.length;c.go('Leader');assert.equal(stack.length,count);
- location.hash='#/ke-hoach';(events.popstate||events.hashchange)({});await tick();assert.equal(page(),'Kế hoạch');
+ location.hash='#/ke-hoach-tuan';(events.popstate||events.hashchange)({});await tick();assert.equal(page(),'Kế hoạch');
  const fresh=boot(location.href);await tick();assert.equal(fresh.page(),'Kế hoạch');
 });
 
@@ -26,7 +26,7 @@ test('article deep link, OAuth and invalid routes',async()=>{
  const a=boot('/#/bai-viet/a%20b'), b=boot('/?tab=social&oauth=ok'), d=boot('/#/constructor');
  await tick();
  assert.equal(a.page(),'Bài viết');assert.equal(vm.runInContext('selected',a.c),'a b');
- assert.equal(b.location.hash,'#/kenh-social');assert.equal(d.location.hash,'#/tong-quan');
+ assert.equal(b.location.hash,'#/ket-noi-fb');assert.equal(d.location.hash,'#/tong-quan');
  for(const page of vm.runInContext('pages',a.c)){
    const h=a.c.routeHash(page);assert.equal(a.c.parseRoute(h).page,page);
  }
